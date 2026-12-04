@@ -17,13 +17,13 @@ A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, wr
 2. Reload your project (`Project -> Reload Current Project`).
 3. Add a **`RustCrowdManager`** node (inherits from `MultiMeshInstance3D`) to your 3D scene.
 
-*(Note: Precompiled binaries are provided for **Windows (`x86_64`)**, **Linux (`x86_64`)**, and **macOS (Universal: Intel & Apple Silicon)** via automated GitHub Actions builds. Full Rust source code is also included in `src/` if you wish to compile it manually.)*
+*(Note: Precompiled binaries are provided for **Windows (`x86_64`)**, **Linux (`x86_64`)**, and **macOS (Universal: Intel & Apple Silicon)** via automated GitHub Actions builds. Full Rust source code is included in addons/aleksandrovskoye_crowd/rust/ in this repository if you wish to compile it manually.)*
 
 ## Running the Demo Scene
 
-This repository includes a ready-to-play demo arena in the `demo/` folder:
+This repository includes a ready-to-play demo arena in the addons/aleksandrovskoye_crowd/demo/ folder: 
 
-1. Open `res://demo/demo_arena.tscn` in Godot 4 and press **`F5`** (or **`F6`** to run the current scene).
+1. Open `res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn` in Godot 4 and press **`F5`** (or **`F6`** to run the current scene).
 2. **Controls:**
    - **`WASD` / `Arrow Keys`:** Move the player capsule around the arena.
    - **`Left Mouse Button (LMB)`:** Melee AoE strike around the player.
