@@ -1,0 +1,122 @@
+[gd_scene format=3 uid="uid://b0eypqhi6aj26"]
+
+[ext_resource type="Script" uid="uid://yxq60vx5dtas" path="res://addons/aleksandrovskoye_crowd/demo/demo_player.gd" id="1_4xcwo"]
+[ext_resource type="Script" uid="uid://bwa2ynls074v1" path="res://addons/aleksandrovskoye_crowd/demo/hud.gd" id="2_5myaa"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_noarx"]
+albedo_color = Color(0.9984413, 0.33811522, 0.26696464, 1)
+
+[sub_resource type="PrismMesh" id="PrismMesh_a202f"]
+material = SubResource("StandardMaterial3D_noarx")
+size = Vector3(0.7, 0.5, 1.4)
+
+[sub_resource type="MultiMesh" id="MultiMesh_a202f"]
+mesh = SubResource("PrismMesh_a202f")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1n5va"]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_1n5va"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r3fl7"]
+albedo_color = Color(0.101960786, 0.11372549, 0.14117648, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_1n5va"]
+material = SubResource("StandardMaterial3D_r3fl7")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a0tk4"]
+albedo_color = Color(0.2784314, 0.33333334, 0.4117647, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_a202f"]
+material = SubResource("StandardMaterial3D_a0tk4")
+size = Vector3(15.801636, 4.211426, 3.0019455)
+
+[sub_resource type="BoxMesh" id="BoxMesh_a0tk4"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_noarx"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_1n5va"]
+size = Vector3(18.249207, 1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ws5ts"]
+size = Vector3(2.5597916, 1, 1)
+
+[sub_resource type="Environment" id="Environment_1n5va"]
+background_mode = 1
+background_color = Color(0.050980393, 0.06666667, 0.09019608, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6052743, 0.6052744, 0.6052742, 1)
+
+[node name="DemoArena" type="Node3D" unique_id=897984458]
+
+[node name="RustCrowdManager" type="RustCrowdManager" parent="." unique_id=1413186582 node_paths=PackedStringArray("target_node")]
+count = 30000
+target_node = NodePath("../Player")
+multimesh = SubResource("MultiMesh_a202f")
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=320704023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01953125, 0, 30.60508)
+script = ExtResource("1_4xcwo")
+move_speed = 20.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=353248393]
+shape = SubResource("BoxShape3D_1n5va")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Player" unique_id=912808337]
+transform = Transform3D(3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 2.4405031, 0)
+mesh = SubResource("CapsuleMesh_1n5va")
+
+[node name="FPSLabel" type="Label" parent="." unique_id=620682203]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 60.0
+offset_bottom = 65.0
+theme_override_font_sizes/font_size = 32
+script = ExtResource("2_5myaa")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=920937673]
+transform = Transform3D(1, 0, 0, 0, 0.70679396, 0.70741946, 0, -0.70741946, 0.70679396, -0.7175522, 65.70425, 71.534424)
+fov = 50.0
+far = 250.0
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=643219050]
+transform = Transform3D(-0.73706806, 0.49562782, -0.45943832, 0.13414761, 0.77359426, 0.6193193, 0.6623708, 0.3948479, -0.63667893, 16.87333, 8.65826, 23.055714)
+shadow_enabled = true
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1758698183]
+transform = Transform3D(125, 0, 0, 0, 80, 0, 0, 0, 55, 0, 0, -4.3701196)
+mesh = SubResource("PlaneMesh_1n5va")
+
+[node name="ObstacleBox1" type="MeshInstance3D" parent="." unique_id=1480832678 groups=["crowd_obstacle"]]
+transform = Transform3D(0.9925536, 0, 0.6090379, 0, 1, 0, -0.121807575, 0, 4.962768, -55.205856, 3.3102882, 0.9570173)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="ObstacleBox2" type="MeshInstance3D" parent="." unique_id=1344378272 groups=["crowd_obstacle"]]
+transform = Transform3D(-0.3241756, 0, 4.7299848, 0, 1, 0, -0.9459969, 0, -1.6208781, -1.8889651, 2.0545814, -30.62317)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="ObstacleBox3" type="MeshInstance3D" parent="." unique_id=1784357063 groups=["crowd_obstacle"]]
+transform = Transform3D(0.6240955, 0, 3.9067402, 0, 1, 0, -0.78134805, 0, 3.1204774, 32.09903, 1.2217872, 10.072872)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="WallWestern" type="MeshInstance3D" parent="." unique_id=1212591627 groups=["crowd_obstacle"]]
+transform = Transform3D(-61.13196, 0, 0.8996281, 0, 50, 0, -125.94794, 0, -0.43665686, -77.653244, -0.35125732, -5.552046)
+visible = false
+mesh = SubResource("BoxMesh_a0tk4")
+
+[node name="WallEast" type="MeshInstance3D" parent="." unique_id=752383216 groups=["crowd_obstacle"]]
+transform = Transform3D(63.558674, 0, 0.8910065, 0, 50, 0, -124.74091, 0, 0.45399052, 77.9984, -0.35125732, -5.0487785)
+visible = false
+mesh = SubResource("BoxMesh_noarx")
+
+[node name="WallSouth" type="MeshInstance3D" parent="." unique_id=600695449 groups=["crowd_obstacle"]]
+transform = Transform3D(10, 0, 0, 0, 20, 0, 0, 0, 1, -1, 0, 47.91105)
+visible = false
+mesh = SubResource("BoxMesh_1n5va")
+
+[node name="WallNorth" type="MeshInstance3D" parent="." unique_id=1800836475 groups=["crowd_obstacle"]]
+transform = Transform3D(100, 0, 0, 0, 10, 0, 0, 0, 5, 0.77171326, 0, -62.371006)
+visible = false
+mesh = SubResource("BoxMesh_ws5ts")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1826440207]
+environment = SubResource("Environment_1n5va")
