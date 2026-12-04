@@ -1,5 +1,7 @@
 # Rust Crowd Manager for Godot 4
 
+![Rust Crowd Manager](.github/assets/screenshot-logo.jpg) 
+
 A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, written in **Rust** (`gdext`) and powered by `rayon` and `MultiMeshInstance3D`. Designed for games featuring massive hordes, large-scale battles, and dynamic swarm movement without GDScript overhead.
 
 ## Features
@@ -79,6 +81,13 @@ for pos in killed_positions:
 | `target_position` | `(0, 0, 0)` | World coordinates target used when `target_node` is not assigned. |
 | `target_radius` | `0.8` | Minimum stopping distance around the target node. |
 | `dynamic_obstacles` | `false` | If enabled, re-scans `"crowd_obstacle"` transforms every physics frame for moving walls/doors. |
+
+
+## Project Status & Support
+
+This is a **hobby open-source project** created for fun and experimentation. It is provided *"as-is"* without guaranteed schedules for updates or active support. 
+Feel free to use it in your games, fork it, or open a Pull Request if you'd like to add new features!
+
 
 ## License
 
