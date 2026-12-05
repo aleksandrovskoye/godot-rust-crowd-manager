@@ -4,7 +4,9 @@
 
 A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, written in **Rust** (`gdext`) and powered by `rayon` and `MultiMeshInstance3D`. Designed for games featuring massive hordes, large-scale battles, and dynamic swarm movement without GDScript overhead.
 
-![Demonstration](.github/assets/worktest.gif)
+<p align="center">
+  <img src=".github/assets/worktest.gif" alt="Demonstration" width="100%">
+</p>
 
 ## Features
 
