@@ -92,6 +92,8 @@ for pos in killed_positions:
 This is a **hobby open-source project** created for fun and experimentation. It is provided *"as-is"* without guaranteed schedules for updates or active support. 
 Feel free to use it in your games, fork it, or open a Pull Request if you'd like to add new features!
 
+If this plugin saved you time or helped with your project, you can support my work here: **[Support on Lava.top](https://app.lava.top/aleksandrovskoye?tabId=donate)** ☕
+
 
 ## License
 
