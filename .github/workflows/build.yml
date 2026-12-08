@@ -76,7 +76,9 @@ jobs:
           cp artifacts/macos-lib/librust.dylib addons/aleksandrovskoye_crowd/bin/
           rm -f addons/aleksandrovskoye_crowd/bin/~*
       - name: Create clean zip archive
-        run: zip -r aleksandrovskoye_crowd.zip addons/ LICENSE README.md -x "addons/aleksandrovskoye_crowd/rust/*"
+        run: |
+          cp LICENSE README.md addons/aleksandrovskoye_crowd/
+          zip -r aleksandrovskoye_crowd.zip addons/ -x "addons/aleksandrovskoye_crowd/rust/*" "*.zip" "**/*.zip"
       - name: Upload archive artifact
         uses: actions/upload-artifact@v4
         with:
