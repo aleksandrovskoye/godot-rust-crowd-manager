@@ -8,16 +8,36 @@ A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, wr
   <img src=".github/assets/worktest.gif" alt="Demonstration" width="100%">
 </p>
 
+**Version 0.1.5 — Performance Update**
+
 ## Features
 
-- **Native Rust Performance:** Uses `rayon` parallel iterators and a Spatial Hash Grid (`O(N)`) to calculate neighbor separation, target pursuit, and obstacle avoidance across all available CPU cores without GDScript overhead.
+- **Native Rust Performance:** Uses Rayon parallel iterators and a spatial hash grid for local neighbor separation, target pursuit, and obstacle handling in native Rust. Performance depends on crowd density and scene complexity.
 - **Zero-Code Obstacle Detection:** Automatically scans the scene on startup for any `MeshInstance3D` (`BoxMesh` or `CylinderMesh`) added to the `"crowd_obstacle"` group, supporting arbitrary Y-axis rotations and dynamic runtime updates.
-- **Target Tracking & Personal Space:** Assign any `Node3D` to `target_node` in the Inspector (or pass coordinates via `target_position`) with a configurable `target_radius` buffer so enemies surround the player without clipping inside.
-- **Built-in Combat API:** Fast spatial queries to detect enemies within attack range of the player and instantly remove single or multiple agents on hit.
+- **Target Tracking & Personal Space:** Assign any `Node3D` to `target_node` in the Inspector (or pass coordinates via `target_position`) with a configurable `target_radius` buffer to help keep agents outside the target.
+- **Built-in Combat API:** Radius queries to detect enemies within attack range of the player and instantly remove single or multiple agents on hit.
+
+- **Configurable Multithreading:** Automatic worker selection, sequential mode, and explicit worker counts.
+- **Optimized Rendering:** Bulk MultiMesh transform uploads through RenderingServer when per-instance colors and custom data are disabled.
+- **Crowd Shadows:** Optional shared crowd shadow texture.
+- **Performance Profiling:** Built-in timings for simulation and rendering submission.
+
+## Performance Benchmarks
+
+Observed FPS snapshots with 35,000 agents using a 703-triangle zombie mesh (24,605,000 base instance triangles).
+
+| CPU | GPU | Idle FPS | Moving FPS |
+| :--- | :--- | ---: | ---: |
+| Intel Core i5-13400 | NVIDIA RTX 4060 Ti | 101 | 109 |
+| AMD Ryzen 5 5600 | NVIDIA RTX 4070 Ti | 147 | 180 |
+
+Test configuration: Godot 4.7.2, Forward+, 2560 × 1440, automatic simulation threads, crowd shadows enabled, Depth Prepass disabled. These are individual observed readings, not averaged or guaranteed FPS. Base triangle count does not represent total GPU work across render passes.
+
+**Rendering tip:** Disabling Depth Prepass in Project Settings → Rendering → Driver improved performance in the benchmark scene. This is optional and may affect other scenes differently. The plugin does not change this project-wide setting automatically.
 
 ## Installation
 
-1. Copy the `addons/aleksandrovskoye_crowd` folder into your Godot 4 project's `res://addons/` directory.
+1. Download the packaged ZIP from [GitHub Releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) and extract it. Copy the `addons/aleksandrovskoye_crowd` folder into your Godot 4 project's `res://addons/` directory.
 2. Reload your project (`Project -> Reload Current Project`).
 3. Add a **`RustCrowdManager`** node (inherits from `MultiMeshInstance3D`) to your 3D scene.
 
@@ -27,7 +47,7 @@ A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, wr
 
 This repository includes a ready-to-play demo arena in the addons/aleksandrovskoye_crowd/demo/ folder: 
 
-1. Open `res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn` in Godot 4 and press **`F5`** (or **`F6`** to run the current scene).
+1. Open `res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn` in Godot 4 and press **`F6`** to run the current scene.
 2. **Controls:**
    - **`WASD` / `Arrow Keys`:** Move the player capsule around the arena.
    - **`Left Mouse Button (LMB)`:** Melee AoE strike around the player.
@@ -58,7 +78,7 @@ func _physics_process(delta: float) -> void:
 ```
 
 ### 3. Player Attacks (Single-Target & AoE)
-Remove agents on hit and retrieve their world positions to spawn particles or loot:
+Remove agents on hit and retrieve their simulation positions to spawn particles or loot:
 
 ```gdscript
 # Single-target hit (e.g., bullet impact): returns killed agent position or Vector3.INF
@@ -82,10 +102,61 @@ for pos in killed_positions:
 | `separation_radius` | `1.1` | Personal space radius between neighboring agents. |
 | `separation_force` | `12.0` | Repulsion strength keeping agents from stacking. |
 | `target_node` | `null` | Optional `Node3D` target (e.g., Player) that the crowd automatically follows. |
-| `target_position` | `(0, 0, 0)` | World coordinates target used when `target_node` is not assigned. |
-| `target_radius` | `0.8` | Minimum stopping distance around the target node. |
+| `target_position` | `(0, 0, 0)` | Target coordinates used when `target_node` is not assigned. |
+| `target_radius` | `0.8` | Target-node spacing radius used by the simulation. |
 | `dynamic_obstacles` | `false` | If enabled, re-scans `"crowd_obstacle"` transforms every physics frame for moving walls/doors. |
 
+
+| `simulation_threads` | `0` | Automatic worker selection (0), sequential (1), or explicit worker count (2+). |
+| `enable_profiling` | `false` | Collect internal performance timings. |
+| `enable_crowd_shadow` | `true` | Update the shared crowd shadow texture. |
+| `shadow_area_size` | `160.0` | Width of the shadow coverage area. |
+
+## Multithreading
+
+- `0` (default): automatic selection, normally available logical CPUs minus two, with at least one worker. Crowds below 1,024 agents use sequential simulation in automatic mode.
+- `1`: sequential main simulation loops.
+- `2+`: requested worker count, capped at available logical CPUs.
+
+```gdscript
+crowd.configure_simulation_threads(0)
+print(crowd.get_active_simulation_threads())
+```
+
+Worker changes take effect during simulation. The active thread count refers to the main simulation worker pool, not all engine or Rayon activity.
+
+## Performance Profiling
+
+Enable `enable_profiling` and read `get_profile_stats()` from GDScript. The returned `PackedFloat32Array` contains timings in milliseconds:
+
+| Index | Measurement |
+| ---: | :--- |
+| 0 | Spatial grid |
+| 1 | Separation, target pursuit and velocity calculation |
+| 2 | Movement, obstacle correction and procedural animation |
+| 3 | RenderingServer submission |
+| 4 | Crowd shadow update |
+| 5 | Total Rust physics processing |
+| 6 | Peak total processing time |
+
+Statistics are updated every 30 profiled physics ticks. Indices 0–5 are averages; index 6 is the peak for that window. Rendering submission time is CPU-side, not GPU render time.
+
+## Current Scope
+
+Agents move on the XZ plane and share a target and movement speed within each manager. Animation is procedural mesh movement, not skeletal animation. For the current implementation, keep the manager at the world origin with identity rotation and scale when using world-space targets and queries.
+
+`spawn_crowd()` replaces the entire crowd; incremental spawning, stable agent IDs, individual targets and speeds are not yet available. Full navigation/pathfinding and terrain following are outside the current implementation. A future Gameplay API update is planned.
+
+## Building from Source
+
+With Rust and Cargo installed, run from the repository root:
+
+```sh
+cd addons/aleksandrovskoye_crowd/rust
+cargo build --release
+```
+
+Copy the resulting dynamic library from `target/release/` into the add-on's `bin/` directory. The packaged filenames are `rust_crowd_manager.dll`, `rust_crowd_manager.so`, and `rust_crowd_manager.dylib`. Cargo normally prefixes Unix library outputs with `lib`; rename those files to match the `.gdextension` configuration. GitHub Actions handles this for packaged builds.
 
 ## Project Status & Support
 
@@ -97,4 +168,10 @@ If this plugin saved you time or helped with your project, you can support my wo
 
 ## License
 
-Released under the [MIT License](LICENSE).
+The Rust Crowd Manager code is released under the [MIT License](LICENSE).
+
+The zombie model used in the demo is provided by [Kenney](https://kenney.nl/) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Its license is separate from the plugin code license.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release changes.

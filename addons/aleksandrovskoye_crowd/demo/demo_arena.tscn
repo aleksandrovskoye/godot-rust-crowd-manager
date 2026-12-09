@@ -1,21 +1,25 @@
 [gd_scene format=3 uid="uid://b0eypqhi6aj26"]
 
 [ext_resource type="Script" uid="uid://yxq60vx5dtas" path="res://addons/aleksandrovskoye_crowd/demo/demo_player.gd" id="1_4xcwo"]
+[ext_resource type="ArrayMesh" uid="uid://5xrve7h1u6le" path="res://zombie_merged.tres" id="1_8s6ne"]
 [ext_resource type="Script" uid="uid://bwa2ynls074v1" path="res://addons/aleksandrovskoye_crowd/demo/hud.gd" id="2_5myaa"]
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_noarx"]
-albedo_color = Color(0.9984413, 0.33811522, 0.26696464, 1)
-
-[sub_resource type="PrismMesh" id="PrismMesh_a202f"]
-material = SubResource("StandardMaterial3D_noarx")
-size = Vector3(0.7, 0.5, 1.4)
+[ext_resource type="Shader" uid="uid://bo7qwonjqfpsy" path="res://addons/aleksandrovskoye_crowd/demo/crowd_floor_shadow (2).gdshader" id="4_8s6ne"]
 
 [sub_resource type="MultiMesh" id="MultiMesh_a202f"]
-mesh = SubResource("PrismMesh_a202f")
+mesh = ExtResource("1_8s6ne")
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_1n5va"]
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_1n5va"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_qvawd"]
+render_priority = 0
+shader = ExtResource("4_8s6ne")
+shader_parameter/shadow_area_size = 160.0
+shader_parameter/shadow_center = Vector3(0, 0, 0)
+shader_parameter/floor_color = Color(0.36, 0.38, 0.42, 1)
+shader_parameter/shadow_strength = 0.50000002375
+shader_parameter/shadow_offset_world = Vector2(1, 1)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r3fl7"]
 albedo_color = Color(0.101960786, 0.11372549, 0.14117648, 1)
@@ -49,8 +53,11 @@ ambient_light_color = Color(0.6052743, 0.6052744, 0.6052742, 1)
 [node name="DemoArena" type="Node3D" unique_id=897984458]
 
 [node name="RustCrowdManager" type="RustCrowdManager" parent="." unique_id=1413186582 node_paths=PackedStringArray("target_node")]
-count = 30000
+count = 35000
+separation_force = 7.0
 target_node = NodePath("../Player")
+enable_profiling = true
+cast_shadow = 0
 multimesh = SubResource("MultiMesh_a202f")
 
 [node name="Player" type="CharacterBody3D" parent="." unique_id=320704023]
@@ -81,9 +88,14 @@ far = 250.0
 [node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=643219050]
 transform = Transform3D(-0.73706806, 0.49562782, -0.45943832, 0.13414761, 0.77359426, 0.6193193, 0.6623708, 0.3948479, -0.63667893, 16.87333, 8.65826, 23.055714)
 shadow_enabled = true
+shadow_opacity = 0.65
+shadow_blur = 1.5
+directional_shadow_fade_start = 0.9
+directional_shadow_max_distance = 150.0
 
 [node name="Floor" type="MeshInstance3D" parent="." unique_id=1758698183]
 transform = Transform3D(125, 0, 0, 0, 80, 0, 0, 0, 55, 0, 0, -4.3701196)
+material_override = SubResource("ShaderMaterial_qvawd")
 mesh = SubResource("PlaneMesh_1n5va")
 
 [node name="ObstacleBox1" type="MeshInstance3D" parent="." unique_id=1480832678 groups=["crowd_obstacle"]]

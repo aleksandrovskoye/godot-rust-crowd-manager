@@ -246,8 +246,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "rust"
-version = "0.1.0"
+name = "rust_crowd_manager"
+version = "0.1.5"
 dependencies = [
  "godot",
  "rand",

@@ -4,17 +4,17 @@ compatibility_minimum = "4.2"
 reloadable = false
 
 [libraries]
-windows.debug.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust.dll"
-windows.release.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust.dll"
-windows.editor.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust.dll"
+windows.debug.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dll"
+windows.release.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dll"
+windows.editor.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dll"
 
-linux.debug.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/librust.so"
-linux.release.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/librust.so"
-linux.editor.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/librust.so"
+linux.debug.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.so"
+linux.release.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.so"
+linux.editor.x86_64 = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.so"
 
-macos.debug = "res://addons/aleksandrovskoye_crowd/bin/librust.dylib"
-macos.release = "res://addons/aleksandrovskoye_crowd/bin/librust.dylib"
-macos.editor = "res://addons/aleksandrovskoye_crowd/bin/librust.dylib"
+macos.debug = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dylib"
+macos.release = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dylib"
+macos.editor = "res://addons/aleksandrovskoye_crowd/bin/rust_crowd_manager.dylib"
 
 [icons]
 RustCrowdManager = "res://addons/aleksandrovskoye_crowd/icon.png"
