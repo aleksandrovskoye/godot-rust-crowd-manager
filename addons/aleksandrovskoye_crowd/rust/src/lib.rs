@@ -1,10 +1,10 @@
-use godot::prelude::*;
-use godot::classes::{
-    BoxMesh, CapsuleMesh, CylinderMesh, IMultiMeshInstance3D, Image, ImageTexture,
-    MeshInstance3D, MultiMesh, MultiMeshInstance3D, Node3D, RenderingServer,
-};
 use godot::classes::image::Format;
 use godot::classes::multi_mesh::TransformFormat;
+use godot::classes::{
+    BoxMesh, CapsuleMesh, CylinderMesh, IMultiMeshInstance3D, Image, ImageTexture, MeshInstance3D,
+    MultiMesh, MultiMeshInstance3D, Node3D, RenderingServer,
+};
+use godot::prelude::*;
 use rand::RngExt;
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -177,22 +177,32 @@ impl IMultiMeshInstance3D for RustCrowdManager {
             }
         }
 
-        let Some(multimesh) = self.base().get_multimesh() else { return };
+        let Some(multimesh) = self.base().get_multimesh() else {
+            return;
+        };
         let agent_count = self.agents.len();
         if agent_count == 0 {
             return;
         }
 
-        let available = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1);
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
         let requested = match self.simulation_threads {
             n if n <= 0 => available.saturating_sub(2).max(1),
             n => (n as usize).min(available).max(1),
         };
-        let workers = if self.simulation_threads <= 0 && agent_count < 1024 { 1 } else { requested };
+        let workers = if self.simulation_threads <= 0 && agent_count < 1024 {
+            1
+        } else {
+            requested
+        };
         if self.configured_workers != workers {
             self.worker_pool = if workers > 1 {
                 ThreadPoolBuilder::new().num_threads(workers).build().ok()
-            } else { None };
+            } else {
+                None
+            };
             self.configured_workers = workers;
         }
         let pool = self.worker_pool.as_ref();
@@ -233,7 +243,11 @@ impl IMultiMeshInstance3D for RustCrowdManager {
 
         let movement_start = total_start.map(|_| Instant::now());
         let target = self.target_position;
-        let t_rad = if has_target_node { self.target_radius } else { 0.0 };
+        let t_rad = if has_target_node {
+            self.target_radius
+        } else {
+            0.0
+        };
         let speed = self.move_speed;
         let sep_rad = self.separation_radius;
         let sep_rad_sq = sep_rad * sep_rad;
@@ -248,70 +262,78 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         let boxes_ref = &self.boxes;
 
         let calculate_velocity = |(i, next_vel): (usize, &mut Vector3)| {
-                let pos = agents_ref[i].pos;
+            let pos = agents_ref[i].pos;
 
-                let mut to_target = Vector3::new(target.x - pos.x, 0.0, target.z - pos.z);
-                let dist_to_target = to_target.length();
-                let desired_vel = if dist_to_target > (t_rad + 0.3).max(0.5) {
-                    to_target /= dist_to_target;
-                    to_target * speed
-                } else {
-                    Vector3::ZERO
-                };
+            let mut to_target = Vector3::new(target.x - pos.x, 0.0, target.z - pos.z);
+            let dist_to_target = to_target.length();
+            let desired_vel = if dist_to_target > (t_rad + 0.3).max(0.5) {
+                to_target /= dist_to_target;
+                to_target * speed
+            } else {
+                Vector3::ZERO
+            };
 
-                let cx = cx_ref[i];
-                let cz = cz_ref[i];
-                let mut sep_x = 0.0f32;
-                let mut sep_z = 0.0f32;
+            let cx = cx_ref[i];
+            let cz = cz_ref[i];
+            let mut sep_x = 0.0f32;
+            let mut sep_z = 0.0f32;
 
-                for dx in -1..=1 {
-                    for dz in -1..=1 {
-                        let nx = cx + dx;
-                        let nz = cz + dz;
-                        let hash = Self::cell_hash(nx, nz);
-                        let start = offsets_ref[hash] as usize;
-                        let end = offsets_ref[hash + 1] as usize;
+            for dx in -1..=1 {
+                for dz in -1..=1 {
+                    let nx = cx + dx;
+                    let nz = cz + dz;
+                    let hash = Self::cell_hash(nx, nz);
+                    let start = offsets_ref[hash] as usize;
+                    let end = offsets_ref[hash + 1] as usize;
 
-                        for other in &sorted_ref[start..end] {
-                            if other.cx != nx || other.cz != nz {
-                                continue;
-                            }
-                            let x = pos.x - other.x;
-                            let z = pos.z - other.z;
-                            let d_sq = x * x + z * z;
-                            if d_sq > 0.0001 && d_sq < sep_rad_sq {
-                                let d = d_sq.sqrt();
-                                let weight = (sep_rad - d) / sep_rad;
-                                let inv_d = 1.0 / d;
-                                sep_x += (x * inv_d) * weight;
-                                sep_z += (z * inv_d) * weight;
-                            }
+                    for other in &sorted_ref[start..end] {
+                        if other.cx != nx || other.cz != nz {
+                            continue;
+                        }
+                        let x = pos.x - other.x;
+                        let z = pos.z - other.z;
+                        let d_sq = x * x + z * z;
+                        if d_sq > 0.0001 && d_sq < sep_rad_sq {
+                            let d = d_sq.sqrt();
+                            let weight = (sep_rad - d) / sep_rad;
+                            let inv_d = 1.0 / d;
+                            sep_x += (x * inv_d) * weight;
+                            sep_z += (z * inv_d) * weight;
                         }
                     }
                 }
-                let separation = Vector3::new(sep_x, 0.0, sep_z);
+            }
+            let separation = Vector3::new(sep_x, 0.0, sep_z);
 
-                let mut obstacle_push = Vector3::ZERO;
-                for &(ox, oz, orad) in cylinders_ref {
-                    let min_dist = orad + 0.45;
-                    let diff = Vector3::new(pos.x - ox, 0.0, pos.z - oz);
-                    let d_sq = diff.length_squared();
-                    if d_sq < min_dist * min_dist && d_sq > 0.0001 {
-                        let d = d_sq.sqrt();
-                        let normal = diff / d;
-                        obstacle_push += normal * ((min_dist - d) * 25.0);
-                    }
+            let mut obstacle_push = Vector3::ZERO;
+            for &(ox, oz, orad) in cylinders_ref {
+                let min_dist = orad + 0.45;
+                let diff = Vector3::new(pos.x - ox, 0.0, pos.z - oz);
+                let d_sq = diff.length_squared();
+                if d_sq < min_dist * min_dist && d_sq > 0.0001 {
+                    let d = d_sq.sqrt();
+                    let normal = diff / d;
+                    obstacle_push += normal * ((min_dist - d) * 25.0);
                 }
+            }
 
-                let separation_vel = (separation * sep_force).limit_length(Some(speed * 1.5));
-                let raw_vel = desired_vel + separation_vel + obstacle_push;
-                *next_vel = raw_vel.limit_length(Some(speed * 1.5));
-            };
+            let separation_vel = (separation * sep_force).limit_length(Some(speed * 1.5));
+            let raw_vel = desired_vel + separation_vel + obstacle_push;
+            *next_vel = raw_vel.limit_length(Some(speed * 1.5));
+        };
         if let Some(pool) = pool {
             let velocities = &mut self.next_velocities;
-            pool.install(|| velocities.par_iter_mut().enumerate().for_each(calculate_velocity));
+            pool.install(|| {
+                velocities
+                    .par_iter_mut()
+                    .enumerate()
+                    .for_each(calculate_velocity)
+            });
         } else {
-            self.next_velocities.iter_mut().enumerate().for_each(calculate_velocity);
+            self.next_velocities
+                .iter_mut()
+                .enumerate()
+                .for_each(calculate_velocity);
         }
 
         let transform_start = total_start.map(|_| Instant::now());
@@ -320,7 +342,8 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         let agent_radius = 0.4f32;
         let lerp_factor = (dt * 5.0).min(1.0);
 
-        let update_agent = |(i, (agent, out_transform)): (usize, (&mut Agent, &mut Transform3D))| {
+        let update_agent =
+            |(i, (agent, out_transform)): (usize, (&mut Agent, &mut Transform3D))| {
                 agent.vel = agent.vel.lerp(next_vels_ref[i], lerp_factor);
                 agent.pos += agent.vel * dt;
 
@@ -393,9 +416,19 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         if let Some(pool) = pool {
             let agents = &mut self.agents;
             let transforms = &mut self.transforms_buffer;
-            pool.install(|| agents.par_iter_mut().zip(transforms.par_iter_mut()).enumerate().for_each(update_agent));
+            pool.install(|| {
+                agents
+                    .par_iter_mut()
+                    .zip(transforms.par_iter_mut())
+                    .enumerate()
+                    .for_each(update_agent)
+            });
         } else {
-            self.agents.iter_mut().zip(self.transforms_buffer.iter_mut()).enumerate().for_each(update_agent);
+            self.agents
+                .iter_mut()
+                .zip(self.transforms_buffer.iter_mut())
+                .enumerate()
+                .for_each(update_agent);
         }
 
         let render_start = total_start.map(|_| Instant::now());
@@ -410,13 +443,15 @@ impl IMultiMeshInstance3D for RustCrowdManager {
             if self.render_buffer.len() != len {
                 self.render_buffer.resize(len);
             }
-            for (row, t) in self.render_buffer.as_mut_slice().chunks_exact_mut(12)
-                .zip(self.transforms_buffer.iter()) {
+            for (row, t) in self
+                .render_buffer
+                .as_mut_slice()
+                .chunks_exact_mut(12)
+                .zip(self.transforms_buffer.iter())
+            {
                 let [x, y, z] = t.basis.rows;
                 row.copy_from_slice(&[
-                    x.x, x.y, x.z, t.origin.x,
-                    y.x, y.y, y.z, t.origin.y,
-                    z.x, z.y, z.z, t.origin.z,
+                    x.x, x.y, x.z, t.origin.x, y.x, y.y, y.z, t.origin.y, z.x, z.y, z.z, t.origin.z,
                 ]);
             }
             rs.multimesh_set_buffer(mm_rid, &self.render_buffer);
@@ -426,18 +461,40 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         if self.enable_crowd_shadow {
             self.update_shadow_texture();
         }
-        if let (Some(total), Some(grid), Some(movement), Some(transform), Some(render), Some(shadow)) =
-            (total_start, grid_start, movement_start, transform_start, render_start, shadow_start)
-        {
+        if let (
+            Some(total),
+            Some(grid),
+            Some(movement),
+            Some(transform),
+            Some(render),
+            Some(shadow),
+        ) = (
+            total_start,
+            grid_start,
+            movement_start,
+            transform_start,
+            render_start,
+            shadow_start,
+        ) {
             let end = Instant::now();
             let ms = |a: Instant, b: Instant| b.duration_since(a).as_secs_f64() * 1000.0;
-            let sample = [ms(grid, movement), ms(movement, transform), ms(transform, render),
-                ms(render, shadow), ms(shadow, end), ms(total, end)];
-            for (sum, value) in self.profile_sum.iter_mut().zip(sample) { *sum += value; }
+            let sample = [
+                ms(grid, movement),
+                ms(movement, transform),
+                ms(transform, render),
+                ms(render, shadow),
+                ms(shadow, end),
+                ms(total, end),
+            ];
+            for (sum, value) in self.profile_sum.iter_mut().zip(sample) {
+                *sum += value;
+            }
             self.profile_peak = self.profile_peak.max(sample[5]);
             self.profile_ticks += 1;
             if self.profile_ticks >= 30 {
-                for i in 0..6 { self.profile_avg[i] = self.profile_sum[i] / self.profile_ticks as f64; }
+                for i in 0..6 {
+                    self.profile_avg[i] = self.profile_sum[i] / self.profile_ticks as f64;
+                }
                 self.profile_last_peak = self.profile_peak;
                 self.profile_sum = [0.0; 6];
                 self.profile_ticks = 0;
@@ -466,7 +523,9 @@ impl RustCrowdManager {
         self.shadow_bytes.resize(SHADOW_PIXELS);
         self.shadow_bytes.as_mut_slice().fill(0);
         let size = SHADOW_RES as i32;
-        if let Some(img) = Image::create_from_data(size, size, false, Format::L8, &self.shadow_bytes) {
+        if let Some(img) =
+            Image::create_from_data(size, size, false, Format::L8, &self.shadow_bytes)
+        {
             let tex = ImageTexture::create_from_image(&img);
             self.shadow_image = Some(img);
             self.shadow_texture = tex;
@@ -567,11 +626,14 @@ impl RustCrowdManager {
         let mut rs = RenderingServer::singleton();
         let rid = mm.get_rid();
         for (i, agent) in self.agents.iter().enumerate() {
-            let transform = Transform3D::new(Basis::IDENTITY, Vector3::new(agent.pos.x, 0.5, agent.pos.z));
+            let transform =
+                Transform3D::new(Basis::IDENTITY, Vector3::new(agent.pos.x, 0.5, agent.pos.z));
             self.transforms_buffer[i] = transform;
             rs.multimesh_instance_set_transform(rid, i as i32, transform);
         }
-        if self.enable_crowd_shadow { self.update_shadow_texture(); }
+        if self.enable_crowd_shadow {
+            self.update_shadow_texture();
+        }
     }
 
     #[func]
@@ -581,13 +643,18 @@ impl RustCrowdManager {
 
     #[func]
     fn get_active_simulation_threads(&self) -> i32 {
-        self.worker_pool.as_ref().map(|p| p.current_num_threads() as i32).unwrap_or(1)
+        self.worker_pool
+            .as_ref()
+            .map(|p| p.current_num_threads() as i32)
+            .unwrap_or(1)
     }
 
     #[func]
     fn get_profile_stats(&self) -> PackedFloat32Array {
         let mut result = PackedFloat32Array::new();
-        for value in self.profile_avg { result.push(value as f32); }
+        for value in self.profile_avg {
+            result.push(value as f32);
+        }
         result.push(self.profile_last_peak as f32);
         result
     }
@@ -603,7 +670,14 @@ impl RustCrowdManager {
     }
 
     #[func]
-    fn add_box_obstacle(&mut self, center_x: f32, center_z: f32, size_x: f32, size_z: f32, yaw: f32) {
+    fn add_box_obstacle(
+        &mut self,
+        center_x: f32,
+        center_z: f32,
+        size_x: f32,
+        size_z: f32,
+        yaw: f32,
+    ) {
         self.boxes.push(RotatedBox {
             cx: center_x,
             cz: center_z,
@@ -628,7 +702,9 @@ impl RustCrowdManager {
 
         for node in nodes.iter_shared() {
             if let Ok(mesh_inst) = node.try_cast::<MeshInstance3D>() {
-                let Some(mesh) = mesh_inst.get_mesh() else { continue };
+                let Some(mesh) = mesh_inst.get_mesh() else {
+                    continue;
+                };
                 let pos = mesh_inst.get_global_position();
                 let scale = mesh_inst.get_scale();
                 let yaw = mesh_inst.get_global_rotation().y;
@@ -647,7 +723,8 @@ impl RustCrowdManager {
     #[func]
     fn get_agents_in_radius(&self, center: Vector3, radius: f32) -> PackedVector3Array {
         let r_sq = radius * radius;
-        let matching: Vec<Vector3> = self.agents
+        let matching: Vec<Vector3> = self
+            .agents
             .par_iter()
             .filter_map(|a| {
                 let dx = a.pos.x - center.x;
@@ -717,7 +794,8 @@ impl RustCrowdManager {
     fn sync_multimesh_count(&mut self) {
         let new_len = self.agents.len();
         self.next_velocities.resize(new_len, Vector3::ZERO);
-        self.transforms_buffer.resize(new_len, Transform3D::IDENTITY);
+        self.transforms_buffer
+            .resize(new_len, Transform3D::IDENTITY);
         self.agent_cells.resize(new_len, 0);
         self.agent_cx.resize(new_len, 0);
         self.agent_cz.resize(new_len, 0);
@@ -725,6 +803,8 @@ impl RustCrowdManager {
         if let Some(mut mm) = self.base().get_multimesh() {
             mm.set_instance_count(new_len as i32);
         }
-        if new_len == 0 { self.update_shadow_texture(); }
+        if new_len == 0 {
+            self.update_shadow_texture();
+        }
     }
 }
