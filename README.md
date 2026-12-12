@@ -10,11 +10,17 @@ Designed to efficiently simulate, render and manage large populations of agents 
 
 Control your crowds directly from GDScript. No Rust programming is required to use the packaged extension.
 
+[Download releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) · [Godot Asset Library](https://godotengine.org/asset-library/asset/5651) · [Godot Asset Store](https://store.godotengine.org/asset/aleksandrovskoye/rust-crowd-manager/) · [Documentation](docs/GETTING_STARTED.md)
+
+### Massive Crowd Simulation — 35,000 Agents
 <p align="center">
-  <img src=".github/assets/worktest.gif" alt="Crowd simulation demonstration" width="100%">
+  <img src=".github/assets/worktest1.gif" alt="Crowd simulation demonstration" width="100%">
 </p>
 
-[Download releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) · [Godot Asset Library](https://godotengine.org/asset-library/asset/5651) · [Godot Asset Store](https://store.godotengine.org/asset/aleksandrovskoye/rust-crowd-manager/) · [Documentation](docs/GETTING_STARTED.md)
+### Gameplay API — Individual Agent Control
+<p align="center">
+  <img src=".github/assets/worktest2.gif" alt="Crowd simulation demonstration" width="100%">
+</p>
 
 ## What's new in v0.2.0?
 
