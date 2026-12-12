@@ -1,13 +1,15 @@
 [gd_resource type="ArrayMesh" format=4 uid="uid://5xrve7h1u6le"]
 
-[ext_resource type="Texture2D" uid="uid://cnkc6ldgj01wr" path="res://addons/aleksandrovskoye_crowd/demo/Textures/colormap.png" id="1_1t2vn"]
+[ext_resource type="Texture2D" uid="uid://cnkc6ldgj01wr" path="res://addons/aleksandrovskoye_crowd/demo/character-zombie-textures/colormap.png" id="1_1t2vn"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_h64ep"]
 specular_mode = 2
+vertex_color_use_as_albedo = true
 albedo_texture = ExtResource("1_1t2vn")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ldvcf"]
 specular_mode = 2
+vertex_color_use_as_albedo = true
 albedo_texture = ExtResource("1_1t2vn")
 
 [resource]

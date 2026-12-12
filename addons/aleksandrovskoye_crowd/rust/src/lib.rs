@@ -8,6 +8,7 @@ use godot::prelude::*;
 use rand::RngExt;
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
+use std::collections::HashMap;
 use std::time::Instant;
 
 struct MyExtension;
@@ -29,9 +30,24 @@ struct Neighbor {
 }
 
 struct Agent {
+    id: i64,
     pos: Vector3,
     vel: Vector3,
     phase: f32,
+    speed_override: Option<f32>,
+    target_override: Option<Vector3>,
+    paused: bool,
+    impulse: Vector3,
+    visual_scale: f32,
+    color: Color,
+    tag: i64,
+    mask: i64,
+    custom_data: Color,
+    facing_override: Option<Vector3>,
+    animation_speed: f32,
+    arrival_radius_override: Option<f32>,
+    reached_target: bool,
+    arrival_transition: i8,
 }
 
 #[derive(Clone, Copy)]
@@ -51,6 +67,10 @@ struct RustCrowdManager {
 
     #[export]
     count: i32,
+    #[export]
+    initial_capacity: i32,
+    #[export]
+    max_agents: i32,
     #[export]
     spawn_radius: f32,
     #[export]
@@ -81,14 +101,21 @@ struct RustCrowdManager {
     profile_last_peak: f64,
 
     #[export]
+    enable_agent_colors: bool,
+    #[export]
+    enable_agent_custom_data: bool,
+    #[export]
     simulation_threads: i32,
     worker_pool: Option<ThreadPool>,
     configured_workers: usize,
 
     agents: Vec<Agent>,
+    agent_indices: HashMap<i64, usize>,
+    next_agent_id: i64,
     next_velocities: Vec<Vector3>,
     transforms_buffer: Vec<Transform3D>,
     render_buffer: PackedFloat32Array,
+    dirty_slots: Vec<usize>,
 
     cell_counts: Vec<u32>,
     cell_offsets: Vec<u32>,
@@ -105,6 +132,12 @@ struct RustCrowdManager {
 
     cylinders: Vec<(f32, f32, f32)>,
     boxes: Vec<RotatedBox>,
+    runtime_cylinders: Vec<(f32, f32, f32)>,
+    runtime_boxes: Vec<RotatedBox>,
+    runtime_cylinder_ids: Vec<i64>,
+    runtime_box_ids: Vec<i64>,
+    obstacle_indices: HashMap<i64, (bool, usize)>,
+    next_obstacle_id: i64,
     time_passed: f32,
 }
 
@@ -114,6 +147,8 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         Self {
             base,
             count: 5000,
+            initial_capacity: 0,
+            max_agents: 0,
             spawn_radius: 40.0,
             move_speed: 6.0,
             separation_radius: 1.1,
@@ -130,13 +165,18 @@ impl IMultiMeshInstance3D for RustCrowdManager {
             profile_ticks: 0,
             profile_peak: 0.0,
             profile_last_peak: 0.0,
+            enable_agent_colors: false,
+            enable_agent_custom_data: false,
             simulation_threads: 0,
             worker_pool: None,
             configured_workers: 0,
             agents: Vec::new(),
+            agent_indices: HashMap::new(),
+            next_agent_id: 1,
             next_velocities: Vec::new(),
             transforms_buffer: Vec::new(),
             render_buffer: PackedFloat32Array::new(),
+            dirty_slots: Vec::new(),
             cell_counts: vec![0; GRID_CELLS],
             cell_offsets: vec![0; GRID_CELLS + 1],
             agent_cells: Vec::new(),
@@ -150,6 +190,12 @@ impl IMultiMeshInstance3D for RustCrowdManager {
             shadow_texture: None,
             cylinders: Vec::new(),
             boxes: Vec::new(),
+            runtime_cylinders: Vec::new(),
+            runtime_boxes: Vec::new(),
+            runtime_cylinder_ids: Vec::new(),
+            runtime_box_ids: Vec::new(),
+            obstacle_indices: HashMap::new(),
+            next_obstacle_id: 1,
             time_passed: 0.0,
         }
     }
@@ -178,10 +224,12 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         }
 
         let Some(multimesh) = self.base().get_multimesh() else {
+            self.reset_profiler();
             return;
         };
         let agent_count = self.agents.len();
         if agent_count == 0 {
+            self.reset_profiler();
             return;
         }
 
@@ -260,9 +308,23 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         let sorted_ref = &self.sorted_neighbors;
         let cylinders_ref = &self.cylinders;
         let boxes_ref = &self.boxes;
+        let runtime_cylinders = &self.runtime_cylinders;
+        let runtime_boxes = &self.runtime_boxes;
 
         let calculate_velocity = |(i, next_vel): (usize, &mut Vector3)| {
-            let pos = agents_ref[i].pos;
+            let agent = &agents_ref[i];
+            if agent.paused {
+                *next_vel = Vector3::ZERO;
+                return;
+            }
+            let pos = agent.pos;
+            let speed = agent.speed_override.unwrap_or(speed);
+            let target = agent.target_override.unwrap_or(target);
+            let t_rad = if agent.target_override.is_some() {
+                0.0
+            } else {
+                t_rad
+            };
 
             let mut to_target = Vector3::new(target.x - pos.x, 0.0, target.z - pos.z);
             let dist_to_target = to_target.length();
@@ -306,7 +368,7 @@ impl IMultiMeshInstance3D for RustCrowdManager {
             let separation = Vector3::new(sep_x, 0.0, sep_z);
 
             let mut obstacle_push = Vector3::ZERO;
-            for &(ox, oz, orad) in cylinders_ref {
+            for &(ox, oz, orad) in cylinders_ref.iter().chain(runtime_cylinders.iter()) {
                 let min_dist = orad + 0.45;
                 let diff = Vector3::new(pos.x - ox, 0.0, pos.z - oz);
                 let d_sq = diff.length_squared();
@@ -337,15 +399,34 @@ impl IMultiMeshInstance3D for RustCrowdManager {
         }
 
         let transform_start = total_start.map(|_| Instant::now());
-        let time_now = self.time_passed;
         let next_vels_ref = &self.next_velocities;
         let agent_radius = 0.4f32;
         let lerp_factor = (dt * 5.0).min(1.0);
 
         let update_agent =
             |(i, (agent, out_transform)): (usize, (&mut Agent, &mut Transform3D))| {
+                if agent.paused {
+                    Self::update_arrival(agent, target, t_rad);
+                    return;
+                }
+                let speed = agent.speed_override.unwrap_or(speed);
+                let target = agent.target_override.unwrap_or(target);
+                let t_rad = if agent.target_override.is_some() {
+                    0.0
+                } else {
+                    t_rad
+                };
                 agent.vel = agent.vel.lerp(next_vels_ref[i], lerp_factor);
                 agent.pos += agent.vel * dt;
+                if agent.impulse != Vector3::ZERO {
+                    // Exact integration of exponential decay (6 per second).
+                    let decay = (-6.0 * dt).exp();
+                    agent.pos += agent.impulse * ((1.0 - decay) / 6.0);
+                    agent.impulse *= decay;
+                    if agent.impulse.length_squared() < 0.0001 {
+                        agent.impulse = Vector3::ZERO;
+                    }
+                }
 
                 if t_rad > 0.0 {
                     let min_dist = t_rad + agent_radius;
@@ -359,7 +440,7 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                     }
                 }
 
-                for &(ox, oz, orad) in cylinders_ref {
+                for &(ox, oz, orad) in cylinders_ref.iter().chain(runtime_cylinders.iter()) {
                     let min_dist = orad + agent_radius;
                     let diff = Vector3::new(agent.pos.x - ox, 0.0, agent.pos.z - oz);
                     let d_sq = diff.length_squared();
@@ -368,10 +449,14 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                         let normal = diff / d;
                         agent.pos.x = ox + normal.x * min_dist;
                         agent.pos.z = oz + normal.z * min_dist;
+                    } else if d_sq <= 0.00001 && min_dist > 0.0 {
+                        // Deterministic escape when an obstacle is placed on an agent.
+                        agent.pos.x = ox + min_dist;
+                        agent.pos.z = oz;
                     }
                 }
 
-                for b in boxes_ref {
+                for b in boxes_ref.iter().chain(runtime_boxes.iter()) {
                     let dx = agent.pos.x - b.cx;
                     let dz = agent.pos.z - b.cz;
                     let local_x = dx * b.cos_y + dz * b.sin_y;
@@ -395,8 +480,14 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                     }
                 }
 
+                Self::update_arrival(agent, target, t_rad);
+
                 let move_len = Vector2::new(agent.vel.x, agent.vel.z).length();
-                let facing = Vector3::new(target.x - agent.pos.x, 0.0, target.z - agent.pos.z);
+                let facing = agent.facing_override.unwrap_or(Vector3::new(
+                    target.x - agent.pos.x,
+                    0.0,
+                    target.z - agent.pos.z,
+                ));
                 let mut basis = Basis::IDENTITY;
                 if facing.length_squared() > 0.0001 {
                     let forward = facing.normalized();
@@ -405,12 +496,25 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                 }
 
                 let motion = (move_len / speed.max(0.1)).clamp(0.0, 1.0);
-                let wave = (time_now * 14.0 + agent.phase).sin();
+                agent.phase += dt * 14.0 * agent.animation_speed;
+                if agent.phase >= std::f32::consts::TAU {
+                    agent.phase = agent.phase.rem_euclid(std::f32::consts::TAU);
+                }
+                let wave = agent.phase.sin();
                 let wobble = wave * 0.08 * motion;
                 basis = basis * Basis::from_axis_angle(Vector3::BACK, wobble);
                 let bobbing = wave.abs() * 0.10 * motion;
 
-                let render_pos = Vector3::new(agent.pos.x, 0.5 + bobbing, agent.pos.z);
+                if agent.visual_scale != 1.0 {
+                    for row in &mut basis.rows {
+                        *row *= agent.visual_scale;
+                    }
+                }
+                let render_pos = Vector3::new(
+                    agent.pos.x,
+                    (0.5 + bobbing) * agent.visual_scale,
+                    agent.pos.z,
+                );
                 *out_transform = Transform3D::new(basis, render_pos);
             };
         if let Some(pool) = pool {
@@ -431,30 +535,32 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                 .for_each(update_agent);
         }
 
+        // Collect transitions on the main thread after parallel movement.
+        let mut reached = PackedInt64Array::new();
+        let mut left = PackedInt64Array::new();
+        for agent in &self.agents {
+            match agent.arrival_transition {
+                1 => reached.push(agent.id),
+                -1 => left.push(agent.id),
+                _ => {}
+            }
+        }
+        if !reached.is_empty() {
+            self.queue_event("agents_reached_target", &[reached.to_variant()]);
+        }
+        if !left.is_empty() {
+            self.queue_event("agents_left_target", &[left.to_variant()]);
+        }
+
         let render_start = total_start.map(|_| Instant::now());
         let mm_rid = multimesh.get_rid();
         let mut rs = RenderingServer::singleton();
-        if multimesh.is_using_colors() || multimesh.is_using_custom_data() {
+        if multimesh.is_using_custom_data() && !self.enable_agent_custom_data {
             for (i, transform) in self.transforms_buffer.iter().enumerate() {
                 rs.multimesh_instance_set_transform(mm_rid, i as i32, *transform);
             }
         } else {
-            let len = agent_count * 12;
-            if self.render_buffer.len() != len {
-                self.render_buffer.resize(len);
-            }
-            for (row, t) in self
-                .render_buffer
-                .as_mut_slice()
-                .chunks_exact_mut(12)
-                .zip(self.transforms_buffer.iter())
-            {
-                let [x, y, z] = t.basis.rows;
-                row.copy_from_slice(&[
-                    x.x, x.y, x.z, t.origin.x, y.x, y.y, y.z, t.origin.y, z.x, z.y, z.z, t.origin.z,
-                ]);
-            }
-            rs.multimesh_set_buffer(mm_rid, &self.render_buffer);
+            self.upload_visual_buffer(&multimesh, &mut rs);
         }
 
         let shadow_start = total_start.map(|_| Instant::now());
@@ -501,11 +607,7 @@ impl IMultiMeshInstance3D for RustCrowdManager {
                 self.profile_peak = 0.0;
             }
         } else {
-            self.profile_ticks = 0;
-            self.profile_sum = [0.0; 6];
-            self.profile_peak = 0.0;
-            self.profile_avg = [0.0; 6];
-            self.profile_last_peak = 0.0;
+            self.reset_profiler();
         }
     }
 }
@@ -517,6 +619,14 @@ impl RustCrowdManager {
         let ux = (cx as u32).wrapping_mul(73856093);
         let uz = (cz as u32).wrapping_mul(19349663);
         ((ux ^ uz) as usize) & (GRID_CELLS - 1)
+    }
+
+    fn reset_profiler(&mut self) {
+        self.profile_ticks = 0;
+        self.profile_sum = [0.0; 6];
+        self.profile_peak = 0.0;
+        self.profile_avg = [0.0; 6];
+        self.profile_last_peak = 0.0;
     }
 
     fn init_shadow_texture(&mut self) {
@@ -583,12 +693,73 @@ impl RustCrowdManager {
         self.shadow_texture.clone()
     }
 
+    #[signal]
+    fn agents_spawned(ids: PackedInt64Array);
+    #[signal]
+    fn agents_removed(ids: PackedInt64Array);
+    #[signal]
+    fn agents_cleared();
+    #[signal]
+    fn agent_count_changed(count: i32);
+    #[signal]
+    fn capacity_changed(capacity: i32);
+    #[signal]
+    fn agent_limit_reached();
+    #[signal]
+    fn agents_reached_target(ids: PackedInt64Array);
+    #[signal]
+    fn agents_left_target(ids: PackedInt64Array);
+
+    // Deferred delivery avoids reentrant Rust borrows in signal callbacks.
+    fn queue_event(&mut self, name: &str, args: &[Variant]) {
+        let mut values = Vec::with_capacity(args.len() + 1);
+        values.push(StringName::from(name).to_variant());
+        values.extend_from_slice(args);
+        self.base_mut().call_deferred("emit_signal", &values);
+    }
+
+    fn finish_events(
+        &mut self,
+        old_count: usize,
+        old_capacity: i32,
+        removed: PackedInt64Array,
+        spawned: PackedInt64Array,
+        cleared: bool,
+    ) {
+        if !removed.is_empty() {
+            self.queue_event("agents_removed", &[removed.to_variant()]);
+        }
+        if cleared {
+            self.queue_event("agents_cleared", &[]);
+        }
+        if !spawned.is_empty() {
+            self.queue_event("agents_spawned", &[spawned.to_variant()]);
+        }
+        let capacity = self.get_capacity();
+        if capacity != old_capacity {
+            self.queue_event("capacity_changed", &[capacity.to_variant()]);
+        }
+        let count = self.agents.len();
+        if count != old_count {
+            self.queue_event("agent_count_changed", &[(count as i32).to_variant()]);
+        }
+        if self.max_agents > 0 && old_count < self.agent_limit() && count >= self.agent_limit() {
+            self.queue_event("agent_limit_reached", &[]);
+        }
+    }
+
     #[func]
     fn spawn_crowd(&mut self) {
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let removed = self.get_all_agent_ids();
         let mut rng = rand::rng();
-        let count = self.count.max(1) as usize;
+        let count = (self.count.max(0) as usize).min(self.agent_limit());
         self.agents.clear();
+        self.agent_indices.clear();
+        self.dirty_slots.clear();
         self.agents.reserve(count);
+        self.agent_indices.reserve(count);
         self.next_velocities = vec![Vector3::ZERO; count];
         self.transforms_buffer = vec![Transform3D::IDENTITY; count];
         self.agent_cells = vec![0; count];
@@ -600,11 +771,9 @@ impl RustCrowdManager {
             let angle = rng.random_range(0.0..std::f32::consts::TAU);
             let r = self.spawn_radius * rng.random_range(0.0f32..1.0f32).sqrt();
             let pos = Vector3::new(angle.cos() * r, 0.0, angle.sin() * r);
-            self.agents.push(Agent {
-                pos,
-                vel: Vector3::ZERO,
-                phase: rng.random_range(0.0..10.0),
-            });
+            if self.insert_agent(pos, rng.random_range(0.0..10.0)) == 0 {
+                break;
+            }
         }
 
         let mut mm = match self.base().get_multimesh() {
@@ -620,9 +789,31 @@ impl RustCrowdManager {
             }
         };
 
-        mm.set_instance_count(0);
-        mm.set_transform_format(TransformFormat::TRANSFORM_3D);
-        mm.set_instance_count(count as i32);
+        if mm.get_transform_format() != TransformFormat::TRANSFORM_3D {
+            mm.set_instance_count(0);
+            mm.set_transform_format(TransformFormat::TRANSFORM_3D);
+        }
+        if self.enable_agent_colors && !mm.is_using_colors() {
+            let old_capacity = mm.get_instance_count();
+            mm.set_instance_count(0);
+            mm.set_use_colors(true);
+            mm.set_instance_count(old_capacity);
+        }
+        if self.enable_agent_custom_data && !mm.is_using_custom_data() {
+            let old_capacity = mm.get_instance_count();
+            mm.set_instance_count(0);
+            mm.set_use_custom_data(true);
+            mm.set_instance_count(old_capacity);
+        }
+        let capacity = self
+            .agents
+            .len()
+            .max((self.initial_capacity.max(0) as usize).min(self.agent_limit()));
+        if mm.get_instance_count() < capacity as i32 {
+            mm.set_instance_count(capacity as i32);
+        }
+        mm.set_visible_instance_count(self.agents.len() as i32);
+        self.resize_agent_buffers();
         let mut rs = RenderingServer::singleton();
         let rid = mm.get_rid();
         for (i, agent) in self.agents.iter().enumerate() {
@@ -630,10 +821,19 @@ impl RustCrowdManager {
                 Transform3D::new(Basis::IDENTITY, Vector3::new(agent.pos.x, 0.5, agent.pos.z));
             self.transforms_buffer[i] = transform;
             rs.multimesh_instance_set_transform(rid, i as i32, transform);
+            if mm.is_using_colors() {
+                mm.set_instance_color(i as i32, agent.color);
+            }
+            if self.enable_agent_custom_data && mm.is_using_custom_data() {
+                mm.set_instance_custom_data(i as i32, agent.custom_data);
+            }
         }
         if self.enable_crowd_shadow {
             self.update_shadow_texture();
         }
+        self.reset_profiler();
+        let spawned = self.get_all_agent_ids();
+        self.finish_events(old_count, old_capacity, removed, spawned, false);
     }
 
     #[func]
@@ -666,7 +866,9 @@ impl RustCrowdManager {
 
     #[func]
     fn add_cylinder_obstacle(&mut self, x: f32, z: f32, radius: f32) {
-        self.cylinders.push((x, z, radius));
+        if Self::valid_cylinder(x, z, radius) {
+            self.cylinders.push((x, z, radius));
+        }
     }
 
     #[func]
@@ -678,25 +880,26 @@ impl RustCrowdManager {
         size_z: f32,
         yaw: f32,
     ) {
-        self.boxes.push(RotatedBox {
-            cx: center_x,
-            cz: center_z,
-            half_x: size_x * 0.5,
-            half_z: size_z * 0.5,
-            cos_y: yaw.cos(),
-            sin_y: -yaw.sin(),
-        });
+        if let Some(b) = Self::make_runtime_box(center_x, center_z, size_x, size_z, yaw) {
+            self.boxes.push(b);
+        }
     }
 
     #[func]
     fn clear_obstacles(&mut self) {
         self.cylinders.clear();
         self.boxes.clear();
+        self.runtime_cylinders.clear();
+        self.runtime_boxes.clear();
+        self.runtime_cylinder_ids.clear();
+        self.runtime_box_ids.clear();
+        self.obstacle_indices.clear();
     }
 
     #[func]
     fn scan_scene_obstacles(&mut self) {
-        self.clear_obstacles();
+        self.cylinders.clear();
+        self.boxes.clear();
         let tree = self.base().get_tree();
         let nodes = tree.get_nodes_in_group("crowd_obstacle");
 
@@ -722,13 +925,16 @@ impl RustCrowdManager {
 
     #[func]
     fn get_agents_in_radius(&self, center: Vector3, radius: f32) -> PackedVector3Array {
-        let r_sq = radius * radius;
+        if !Self::query_valid_point(center) || !Self::query_valid_radius(radius) {
+            return PackedVector3Array::new();
+        }
+        let r_sq = (radius as f64).powi(2);
         let matching: Vec<Vector3> = self
             .agents
             .par_iter()
             .filter_map(|a| {
-                let dx = a.pos.x - center.x;
-                let dz = a.pos.z - center.z;
+                let dx = a.pos.x as f64 - center.x as f64;
+                let dz = a.pos.z as f64 - center.z as f64;
                 if (dx * dx + dz * dz) <= r_sq {
                     Some(a.pos)
                 } else {
@@ -746,12 +952,15 @@ impl RustCrowdManager {
 
     #[func]
     fn kill_nearest_agent(&mut self, hit_pos: Vector3, radius: f32) -> Vector3 {
+        if !Self::query_valid_point(hit_pos) || !Self::query_valid_radius(radius) {
+            return Vector3::INF;
+        }
         let mut best_idx = None;
-        let mut best_dist_sq = radius * radius;
+        let mut best_dist_sq = (radius as f64).powi(2);
 
         for (i, agent) in self.agents.iter().enumerate() {
-            let dx = agent.pos.x - hit_pos.x;
-            let dz = agent.pos.z - hit_pos.z;
+            let dx = agent.pos.x as f64 - hit_pos.x as f64;
+            let dz = agent.pos.z as f64 - hit_pos.z as f64;
             let d_sq = dx * dx + dz * dz;
             if d_sq <= best_dist_sq {
                 best_dist_sq = d_sq;
@@ -761,8 +970,19 @@ impl RustCrowdManager {
 
         if let Some(idx) = best_idx {
             let dead_pos = self.agents[idx].pos;
-            self.agents.swap_remove(idx);
+            let old_count = self.agents.len();
+            let old_capacity = self.get_capacity();
+            let mut removed = PackedInt64Array::new();
+            removed.push(self.agents[idx].id);
+            self.remove_agent_at(idx);
             self.sync_multimesh_count();
+            self.finish_events(
+                old_count,
+                old_capacity,
+                removed,
+                PackedInt64Array::new(),
+                false,
+            );
             return dead_pos;
         }
         Vector3::INF
@@ -770,16 +990,23 @@ impl RustCrowdManager {
 
     #[func]
     fn kill_agents_in_radius(&mut self, center: Vector3, radius: f32) -> PackedVector3Array {
-        let r_sq = radius * radius;
+        if !Self::query_valid_point(center) || !Self::query_valid_radius(radius) {
+            return PackedVector3Array::new();
+        }
+        let r_sq = (radius as f64).powi(2);
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let mut removed = PackedInt64Array::new();
         let mut killed_positions = PackedVector3Array::new();
         let mut i = 0;
 
         while i < self.agents.len() {
-            let dx = self.agents[i].pos.x - center.x;
-            let dz = self.agents[i].pos.z - center.z;
+            let dx = self.agents[i].pos.x as f64 - center.x as f64;
+            let dz = self.agents[i].pos.z as f64 - center.z as f64;
             if (dx * dx + dz * dz) <= r_sq {
                 killed_positions.push(self.agents[i].pos);
-                self.agents.swap_remove(i);
+                removed.push(self.agents[i].id);
+                self.remove_agent_at(i);
             } else {
                 i += 1;
             }
@@ -788,10 +1015,299 @@ impl RustCrowdManager {
         if !killed_positions.is_empty() {
             self.sync_multimesh_count();
         }
+        self.finish_events(
+            old_count,
+            old_capacity,
+            removed,
+            PackedInt64Array::new(),
+            false,
+        );
         killed_positions
     }
 
-    fn sync_multimesh_count(&mut self) {
+    fn insert_agent(&mut self, position: Vector3, phase: f32) -> i64 {
+        if self.agents.len() >= self.agent_limit() || self.next_agent_id == i64::MAX {
+            return 0;
+        }
+        if !position.x.is_finite() || !position.z.is_finite() {
+            return 0;
+        }
+        let id = self.next_agent_id;
+        self.next_agent_id += 1;
+        self.agent_indices.insert(id, self.agents.len());
+        self.agents.push(Agent {
+            id,
+            pos: Vector3::new(position.x, 0.0, position.z),
+            vel: Vector3::ZERO,
+            phase: phase.rem_euclid(std::f32::consts::TAU),
+            speed_override: None,
+            target_override: None,
+            paused: false,
+            impulse: Vector3::ZERO,
+            visual_scale: 1.0,
+            color: Color::WHITE,
+            tag: 0,
+            mask: 1,
+            custom_data: Color::from_rgba(0.0, 0.0, 0.0, 0.0),
+            facing_override: None,
+            animation_speed: 1.0,
+            arrival_radius_override: None,
+            reached_target: false,
+            arrival_transition: 0,
+        });
+        id
+    }
+
+    fn remove_agent_at(&mut self, index: usize) {
+        let removed = self.agents.swap_remove(index);
+        self.agent_indices.remove(&removed.id);
+        self.transforms_buffer.swap_remove(index);
+        self.dirty_slots.push(index);
+        if let Some(moved) = self.agents.get(index) {
+            self.agent_indices.insert(moved.id, index);
+        }
+    }
+
+    #[func]
+    fn spawn_agent(&mut self, position: Vector3) -> i64 {
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let id = self.insert_agent(position, rand::rng().random_range(0.0..10.0));
+        if id != 0 {
+            self.sync_multimesh_count();
+            let mut spawned = PackedInt64Array::new();
+            spawned.push(id);
+            self.finish_events(
+                old_count,
+                old_capacity,
+                PackedInt64Array::new(),
+                spawned,
+                false,
+            );
+        }
+        id
+    }
+
+    #[func]
+    fn spawn_agents(&mut self, positions: PackedVector3Array) -> PackedInt64Array {
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let mut ids = PackedInt64Array::new();
+        let mut rng = rand::rng();
+        for position in positions.as_slice() {
+            ids.push(self.insert_agent(*position, rng.random_range(0.0..10.0)));
+        }
+        if ids.as_slice().iter().any(|&id| id != 0) {
+            self.sync_multimesh_count();
+            let mut spawned = PackedInt64Array::new();
+            for &id in ids.as_slice() {
+                if id != 0 {
+                    spawned.push(id);
+                }
+            }
+            self.finish_events(
+                old_count,
+                old_capacity,
+                PackedInt64Array::new(),
+                spawned,
+                false,
+            );
+        }
+        ids
+    }
+
+    #[func]
+    fn has_agent(&self, id: i64) -> bool {
+        self.agent_indices.contains_key(&id)
+    }
+
+    #[func]
+    fn get_agent_position(&self, id: i64) -> Vector3 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].pos)
+            .unwrap_or(Vector3::INF)
+    }
+
+    #[func]
+    fn set_agent_speed(&mut self, id: i64, speed: f32) -> bool {
+        if !speed.is_finite() || speed < 0.0 {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].speed_override = Some(speed);
+        true
+    }
+
+    #[func]
+    fn get_agent_speed(&self, id: i64) -> f32 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].speed_override.unwrap_or(self.move_speed))
+            .unwrap_or(-1.0)
+    }
+
+    #[func]
+    fn reset_agent_speed(&mut self, id: i64) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].speed_override = None;
+        true
+    }
+
+    #[func]
+    fn set_agent_target(&mut self, id: i64, position: Vector3) -> bool {
+        if !position.x.is_finite() || !position.z.is_finite() {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].target_override = Some(Vector3::new(position.x, 0.0, position.z));
+        true
+    }
+
+    #[func]
+    fn get_agent_target(&self, id: i64) -> Vector3 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| {
+                self.agents[i]
+                    .target_override
+                    .unwrap_or(self.target_position)
+            })
+            .unwrap_or(Vector3::INF)
+    }
+
+    #[func]
+    fn clear_agent_target(&mut self, id: i64) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].target_override = None;
+        true
+    }
+
+    #[func]
+    fn set_agent_position(&mut self, id: i64, position: Vector3) -> bool {
+        if !position.x.is_finite() || !position.z.is_finite() {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let agent = &mut self.agents[i];
+        agent.pos = Vector3::new(position.x, 0.0, position.z);
+        agent.vel = Vector3::ZERO;
+        agent.impulse = Vector3::ZERO;
+        self.next_velocities[i] = Vector3::ZERO;
+        self.transforms_buffer[i].origin =
+            Vector3::new(position.x, 0.5 * agent.visual_scale, position.z);
+        if let Some(mm) = self.base().get_multimesh() {
+            RenderingServer::singleton().multimesh_instance_set_transform(
+                mm.get_rid(),
+                i as i32,
+                self.transforms_buffer[i],
+            );
+        }
+        true
+    }
+
+    #[func]
+    fn get_agent_velocity(&self, id: i64) -> Vector3 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].vel)
+            .unwrap_or(Vector3::INF)
+    }
+
+    #[func]
+    fn remove_agent(&mut self, id: i64) -> bool {
+        let Some(&index) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        self.remove_agent_at(index);
+        self.sync_multimesh_count();
+        let mut removed = PackedInt64Array::new();
+        removed.push(id);
+        self.finish_events(
+            old_count,
+            old_capacity,
+            removed,
+            PackedInt64Array::new(),
+            false,
+        );
+        true
+    }
+
+    #[func]
+    fn remove_agents(&mut self, ids: PackedInt64Array) -> i32 {
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let mut removed_ids = PackedInt64Array::new();
+        let mut removed = 0;
+        for id in ids.as_slice() {
+            if let Some(&index) = self.agent_indices.get(id) {
+                self.remove_agent_at(index);
+                removed += 1;
+                removed_ids.push(*id);
+            }
+        }
+        if removed > 0 {
+            self.sync_multimesh_count();
+        }
+        self.finish_events(
+            old_count,
+            old_capacity,
+            removed_ids,
+            PackedInt64Array::new(),
+            false,
+        );
+        removed
+    }
+
+    #[func]
+    fn clear_agents(&mut self) {
+        let old_count = self.agents.len();
+        let old_capacity = self.get_capacity();
+        let removed = self.get_all_agent_ids();
+        self.agents.clear();
+        self.agent_indices.clear();
+        self.dirty_slots.clear();
+        self.transforms_buffer.clear();
+        self.sync_multimesh_count();
+        self.finish_events(
+            old_count,
+            old_capacity,
+            removed,
+            PackedInt64Array::new(),
+            old_count != 0,
+        );
+    }
+
+    #[func]
+    fn get_agent_ids_in_radius(&self, center: Vector3, radius: f32) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !Self::query_valid_point(center) || !Self::query_valid_radius(radius) {
+            return ids;
+        }
+        let r_sq = (radius as f64).powi(2);
+        for agent in &self.agents {
+            let dx = agent.pos.x as f64 - center.x as f64;
+            let dz = agent.pos.z as f64 - center.z as f64;
+            if dx * dx + dz * dz <= r_sq {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    fn resize_agent_buffers(&mut self) {
         let new_len = self.agents.len();
         self.next_velocities.resize(new_len, Vector3::ZERO);
         self.transforms_buffer
@@ -800,11 +1316,1507 @@ impl RustCrowdManager {
         self.agent_cx.resize(new_len, 0);
         self.agent_cz.resize(new_len, 0);
         self.sorted_neighbors.resize(new_len, Neighbor::default());
-        if let Some(mut mm) = self.base().get_multimesh() {
-            mm.set_instance_count(new_len as i32);
+    }
+
+    fn sync_multimesh_count(&mut self) {
+        let old_len = self.transforms_buffer.len();
+        self.resize_agent_buffers();
+        for i in old_len..self.agents.len() {
+            let p = self.agents[i].pos;
+            self.transforms_buffer[i] =
+                Transform3D::new(Basis::IDENTITY, Vector3::new(p.x, 0.5, p.z));
+            self.dirty_slots.push(i);
         }
-        if new_len == 0 {
+        if let Some(mut mm) = self.base().get_multimesh() {
+            let active = self.agents.len();
+            let capacity = mm.get_instance_count() as usize;
+            let grew = active > capacity;
+            if grew {
+                let next = active
+                    .max(capacity.saturating_add((capacity / 2).max(64)))
+                    .min(self.agent_limit());
+                mm.set_instance_count(next as i32);
+            }
+            let mut rs = RenderingServer::singleton();
+            let rid = mm.get_rid();
+            if grew {
+                for (i, transform) in self.transforms_buffer.iter().enumerate() {
+                    rs.multimesh_instance_set_transform(rid, i as i32, *transform);
+                    if mm.is_using_colors() {
+                        mm.set_instance_color(i as i32, self.agents[i].color);
+                    }
+                    if self.enable_agent_custom_data && mm.is_using_custom_data() {
+                        mm.set_instance_custom_data(i as i32, self.agents[i].custom_data);
+                    }
+                }
+            } else {
+                for &i in &self.dirty_slots {
+                    if let Some(transform) = self.transforms_buffer.get(i) {
+                        rs.multimesh_instance_set_transform(rid, i as i32, *transform);
+                        if mm.is_using_colors() {
+                            mm.set_instance_color(i as i32, self.agents[i].color);
+                        }
+                        if self.enable_agent_custom_data && mm.is_using_custom_data() {
+                            mm.set_instance_custom_data(i as i32, self.agents[i].custom_data);
+                        }
+                    }
+                }
+            }
+            mm.set_visible_instance_count(active as i32);
+        }
+        self.dirty_slots.clear();
+        if self.agents.is_empty() {
+            self.reset_profiler();
             self.update_shadow_texture();
         }
+    }
+
+    fn agent_limit(&self) -> usize {
+        if self.max_agents > 0 {
+            self.max_agents as usize
+        } else {
+            i32::MAX as usize
+        }
+    }
+
+    #[func]
+    fn set_agents_speed(&mut self, ids: PackedInt64Array, speed: f32) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_speed(id, speed) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn reset_agents_speed(&mut self, ids: PackedInt64Array) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.reset_agent_speed(id) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn set_agents_target(&mut self, ids: PackedInt64Array, position: Vector3) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_target(id, position) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn clear_agents_target(&mut self, ids: PackedInt64Array) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.clear_agent_target(id) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn set_agents_positions(
+        &mut self,
+        ids: PackedInt64Array,
+        positions: PackedVector3Array,
+    ) -> i32 {
+        if ids.len() != positions.len() {
+            return 0;
+        }
+        let mut updated = 0;
+        for (&id, &position) in ids.as_slice().iter().zip(positions.as_slice()) {
+            if self.set_agent_position(id, position) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn get_agents_positions(&self, ids: PackedInt64Array) -> PackedVector3Array {
+        let mut result = PackedVector3Array::new();
+        for &id in ids.as_slice() {
+            result.push(self.get_agent_position(id));
+        }
+        result
+    }
+
+    #[func]
+    fn get_agents_velocities(&self, ids: PackedInt64Array) -> PackedVector3Array {
+        let mut result = PackedVector3Array::new();
+        for &id in ids.as_slice() {
+            result.push(self.get_agent_velocity(id));
+        }
+        result
+    }
+
+    #[func]
+    fn get_agents_speeds(&self, ids: PackedInt64Array) -> PackedFloat32Array {
+        let mut result = PackedFloat32Array::new();
+        for &id in ids.as_slice() {
+            result.push(self.get_agent_speed(id));
+        }
+        result
+    }
+
+    #[func]
+    fn get_agents_targets(&self, ids: PackedInt64Array) -> PackedVector3Array {
+        let mut result = PackedVector3Array::new();
+        for &id in ids.as_slice() {
+            result.push(self.get_agent_target(id));
+        }
+        result
+    }
+
+    #[func]
+    fn get_all_agent_ids(&self) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for agent in &self.agents {
+            ids.push(agent.id);
+        }
+        ids
+    }
+
+    #[func]
+    fn get_nearest_agent(&self, center: Vector3, radius: f32) -> i64 {
+        if !center.x.is_finite() || !center.z.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return 0;
+        }
+        let mut best_id = 0;
+        let mut best_sq = (radius as f64).powi(2);
+        for agent in &self.agents {
+            let dx = agent.pos.x as f64 - center.x as f64;
+            let dz = agent.pos.z as f64 - center.z as f64;
+            let d_sq = dx * dx + dz * dz;
+            if d_sq <= best_sq && (best_id == 0 || d_sq < best_sq || agent.id < best_id) {
+                best_sq = d_sq;
+                best_id = agent.id;
+            }
+        }
+        best_id
+    }
+
+    #[func]
+    fn count_agents_in_radius(&self, center: Vector3, radius: f32) -> i32 {
+        if !center.x.is_finite() || !center.z.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return 0;
+        }
+        let r_sq = (radius as f64).powi(2);
+        self.agents
+            .iter()
+            .filter(|agent| {
+                let dx = agent.pos.x as f64 - center.x as f64;
+                let dz = agent.pos.z as f64 - center.z as f64;
+                dx * dx + dz * dz <= r_sq
+            })
+            .count() as i32
+    }
+
+    #[func]
+    fn get_agent_ids_in_box(&self, corner_a: Vector3, corner_b: Vector3) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !corner_a.x.is_finite()
+            || !corner_a.z.is_finite()
+            || !corner_b.x.is_finite()
+            || !corner_b.z.is_finite()
+        {
+            return ids;
+        }
+        let min_x = corner_a.x.min(corner_b.x);
+        let max_x = corner_a.x.max(corner_b.x);
+        let min_z = corner_a.z.min(corner_b.z);
+        let max_z = corner_a.z.max(corner_b.z);
+        for agent in &self.agents {
+            if agent.pos.x >= min_x
+                && agent.pos.x <= max_x
+                && agent.pos.z >= min_z
+                && agent.pos.z <= max_z
+            {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn get_all_agent_positions(&self) -> PackedVector3Array {
+        let mut positions = PackedVector3Array::new();
+        for agent in &self.agents {
+            positions.push(agent.pos);
+        }
+        positions
+    }
+
+    #[func]
+    fn get_all_agent_velocities(&self) -> PackedVector3Array {
+        let mut velocities = PackedVector3Array::new();
+        for agent in &self.agents {
+            velocities.push(agent.vel);
+        }
+        velocities
+    }
+
+    #[func]
+    fn set_agent_paused(&mut self, id: i64, paused: bool) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].paused = paused;
+        if paused {
+            self.agents[i].vel = Vector3::ZERO;
+            self.agents[i].impulse = Vector3::ZERO;
+            self.next_velocities[i] = Vector3::ZERO;
+        }
+        true
+    }
+
+    #[func]
+    fn is_agent_paused(&self, id: i64) -> bool {
+        self.agent_indices
+            .get(&id)
+            .is_some_and(|&i| self.agents[i].paused)
+    }
+
+    #[func]
+    fn set_agents_paused(&mut self, ids: PackedInt64Array, paused: bool) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_paused(id, paused) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn get_paused_agent_ids(&self) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for agent in &self.agents {
+            if agent.paused {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn apply_agent_impulse(&mut self, id: i64, impulse: Vector3) -> bool {
+        if !impulse.x.is_finite() || !impulse.z.is_finite() {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let agent = &mut self.agents[i];
+        if agent.paused {
+            return false;
+        }
+        // Use f64 for the sum and norm to avoid overflow on finite f32 inputs.
+        let x = agent.impulse.x as f64 + impulse.x as f64;
+        let z = agent.impulse.z as f64 + impulse.z as f64;
+        let scale = 100.0 / x.hypot(z).max(100.0);
+        agent.impulse = Vector3::new((x * scale) as f32, 0.0, (z * scale) as f32);
+        true
+    }
+
+    #[func]
+    fn apply_agents_impulse(&mut self, ids: PackedInt64Array, impulse: Vector3) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.apply_agent_impulse(id, impulse) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn get_agent_impulse(&self, id: i64) -> Vector3 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].impulse)
+            .unwrap_or(Vector3::INF)
+    }
+
+    #[func]
+    fn clear_agent_impulse(&mut self, id: i64) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].impulse = Vector3::ZERO;
+        true
+    }
+
+    #[func]
+    fn clear_agents_impulse(&mut self, ids: PackedInt64Array) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.clear_agent_impulse(id) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    fn upload_visual_buffer(&mut self, multimesh: &Gd<MultiMesh>, rs: &mut Gd<RenderingServer>) {
+        let mm_rid = multimesh.get_rid();
+        let colors = multimesh.is_using_colors();
+        let custom = self.enable_agent_custom_data && multimesh.is_using_custom_data();
+        let stride = 12 + if colors { 4 } else { 0 } + if custom { 4 } else { 0 };
+        let len = multimesh.get_instance_count() as usize * stride;
+        if self.render_buffer.len() != len {
+            self.render_buffer.resize(len);
+        }
+        for (i, (row, t)) in self
+            .render_buffer
+            .as_mut_slice()
+            .chunks_exact_mut(stride)
+            .zip(self.transforms_buffer.iter())
+            .enumerate()
+        {
+            let [x, y, z] = t.basis.rows;
+            row[..12].copy_from_slice(&[
+                x.x, x.y, x.z, t.origin.x, y.x, y.y, y.z, t.origin.y, z.x, z.y, z.z, t.origin.z,
+            ]);
+            if colors {
+                let c = self.agents[i].color;
+                row[12..16].copy_from_slice(&[c.r, c.g, c.b, c.a]);
+            }
+            if custom {
+                let c = self.agents[i].custom_data;
+                let offset = if colors { 16 } else { 12 };
+                row[offset..offset + 4].copy_from_slice(&[c.r, c.g, c.b, c.a]);
+            }
+        }
+        rs.multimesh_set_buffer(mm_rid, &self.render_buffer);
+    }
+
+    #[func]
+    fn set_agent_color(&mut self, id: i64, color: Color) -> bool {
+        if ![color.r, color.g, color.b, color.a]
+            .iter()
+            .all(|v| v.is_finite())
+        {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let Some(mut mm) = self.base().get_multimesh() else {
+            return false;
+        };
+        if !mm.is_using_colors() {
+            return false;
+        }
+        self.agents[i].color = color;
+        mm.set_instance_color(i as i32, color);
+        true
+    }
+
+    #[func]
+    fn get_agent_color(&self, id: i64) -> Color {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].color)
+            .unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.0))
+    }
+
+    #[func]
+    fn set_agents_color(&mut self, ids: PackedInt64Array, color: Color) -> i32 {
+        if ![color.r, color.g, color.b, color.a]
+            .iter()
+            .all(|v| v.is_finite())
+        {
+            return 0;
+        }
+        let Some(mut mm) = self.base().get_multimesh() else {
+            return 0;
+        };
+        if !mm.is_using_colors() {
+            return 0;
+        }
+        let bulk = (!mm.is_using_custom_data() || self.enable_agent_custom_data)
+            && ids.len() >= (mm.get_instance_count() as usize / 4).max(64);
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            let Some(&i) = self.agent_indices.get(&id) else {
+                continue;
+            };
+            self.agents[i].color = color;
+            if !bulk {
+                mm.set_instance_color(i as i32, color);
+            }
+            updated += 1;
+        }
+        if bulk && updated > 0 {
+            self.upload_visual_buffer(&mm, &mut RenderingServer::singleton());
+        }
+        updated
+    }
+
+    #[func]
+    fn reset_agent_color(&mut self, id: i64) -> bool {
+        self.set_agent_color(id, Color::WHITE)
+    }
+
+    #[func]
+    fn reset_agents_color(&mut self, ids: PackedInt64Array) -> i32 {
+        self.set_agents_color(ids, Color::WHITE)
+    }
+
+    #[func]
+    fn set_agent_scale(&mut self, id: i64, scale: f32) -> bool {
+        if !scale.is_finite() || !(0.01..=100.0).contains(&scale) {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let ratio = scale / self.agents[i].visual_scale;
+        self.agents[i].visual_scale = scale;
+        let t = &mut self.transforms_buffer[i];
+        for row in &mut t.basis.rows {
+            *row *= ratio;
+        }
+        t.origin.y *= ratio;
+        let transform = *t;
+        if let Some(mm) = self.base().get_multimesh() {
+            RenderingServer::singleton().multimesh_instance_set_transform(
+                mm.get_rid(),
+                i as i32,
+                transform,
+            );
+        }
+        true
+    }
+
+    #[func]
+    fn get_agent_scale(&self, id: i64) -> f32 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].visual_scale)
+            .unwrap_or(-1.0)
+    }
+
+    #[func]
+    fn set_agents_scale(&mut self, ids: PackedInt64Array, scale: f32) -> i32 {
+        if !scale.is_finite() || !(0.01..=100.0).contains(&scale) {
+            return 0;
+        }
+        let mm = self.base().get_multimesh();
+        let bulk = mm.as_ref().is_some_and(|m| {
+            (!m.is_using_custom_data() || self.enable_agent_custom_data)
+                && ids.len() >= (m.get_instance_count() as usize / 4).max(64)
+        });
+        let mut rs = RenderingServer::singleton();
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            let Some(&i) = self.agent_indices.get(&id) else {
+                continue;
+            };
+            let ratio = scale / self.agents[i].visual_scale;
+            self.agents[i].visual_scale = scale;
+            let t = &mut self.transforms_buffer[i];
+            for row in &mut t.basis.rows {
+                *row *= ratio;
+            }
+            t.origin.y *= ratio;
+            if !bulk {
+                if let Some(m) = mm.as_ref() {
+                    rs.multimesh_instance_set_transform(m.get_rid(), i as i32, *t);
+                }
+            }
+            updated += 1;
+        }
+        if bulk && updated > 0 {
+            if let Some(m) = mm.as_ref() {
+                self.upload_visual_buffer(m, &mut rs);
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn reset_agent_scale(&mut self, id: i64) -> bool {
+        self.set_agent_scale(id, 1.0)
+    }
+
+    #[func]
+    fn reset_agents_scale(&mut self, ids: PackedInt64Array) -> i32 {
+        self.set_agents_scale(ids, 1.0)
+    }
+
+    #[func]
+    fn get_capacity(&self) -> i32 {
+        self.base()
+            .get_multimesh()
+            .map(|mm| mm.get_instance_count())
+            .unwrap_or(0)
+    }
+
+    #[func]
+    fn set_agent_tag(&mut self, id: i64, tag: i64) -> bool {
+        let Some(&index) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[index].tag = tag;
+        true
+    }
+
+    #[func]
+    fn get_agent_tag(&self, id: i64) -> i64 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].tag)
+            .unwrap_or(0)
+    }
+
+    #[func]
+    fn set_agents_tag(&mut self, ids: PackedInt64Array, tag: i64) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_tag(id, tag) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn get_agent_ids_by_tag(&self, tag: i64) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for agent in &self.agents {
+            if agent.tag == tag {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn set_agent_mask(&mut self, id: i64, mask: i64) -> bool {
+        let Some(&index) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[index].mask = mask;
+        true
+    }
+
+    #[func]
+    fn get_agent_mask(&self, id: i64) -> i64 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].mask)
+            .unwrap_or(0)
+    }
+
+    #[func]
+    fn set_agents_mask(&mut self, ids: PackedInt64Array, mask: i64) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_mask(id, mask) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn get_agent_ids_by_mask(&self, mask: i64) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for agent in &self.agents {
+            if (agent.mask & mask) != 0 {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn get_agent_ids_in_radius_filtered(
+        &self,
+        center: Vector3,
+        radius: f32,
+        mask: i64,
+    ) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !Self::query_valid_point(center) || !Self::query_valid_radius(radius) {
+            return ids;
+        }
+        let r_sq = (radius as f64).powi(2);
+        for agent in &self.agents {
+            if (agent.mask & mask) == 0 {
+                continue;
+            }
+            let dx = agent.pos.x as f64 - center.x as f64;
+            let dz = agent.pos.z as f64 - center.z as f64;
+            if dx * dx + dz * dz <= r_sq {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn get_agent_ids_in_box_filtered(
+        &self,
+        corner_a: Vector3,
+        corner_b: Vector3,
+        mask: i64,
+    ) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !corner_a.x.is_finite()
+            || !corner_a.z.is_finite()
+            || !corner_b.x.is_finite()
+            || !corner_b.z.is_finite()
+        {
+            return ids;
+        }
+        let min_x = corner_a.x.min(corner_b.x);
+        let max_x = corner_a.x.max(corner_b.x);
+        let min_z = corner_a.z.min(corner_b.z);
+        let max_z = corner_a.z.max(corner_b.z);
+        for agent in &self.agents {
+            if (agent.mask & mask) == 0 {
+                continue;
+            }
+            if agent.pos.x >= min_x
+                && agent.pos.x <= max_x
+                && agent.pos.z >= min_z
+                && agent.pos.z <= max_z
+            {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn get_nearest_agent_filtered(&self, center: Vector3, radius: f32, mask: i64) -> i64 {
+        if !center.x.is_finite() || !center.z.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return 0;
+        }
+        let mut best_id = 0;
+        let mut best_sq = (radius as f64).powi(2);
+        for agent in &self.agents {
+            if (agent.mask & mask) == 0 {
+                continue;
+            }
+            let dx = agent.pos.x as f64 - center.x as f64;
+            let dz = agent.pos.z as f64 - center.z as f64;
+            let d_sq = dx * dx + dz * dz;
+            if d_sq <= best_sq && (best_id == 0 || d_sq < best_sq || agent.id < best_id) {
+                best_sq = d_sq;
+                best_id = agent.id;
+            }
+        }
+        best_id
+    }
+
+    #[func]
+    fn count_agents_in_radius_filtered(&self, center: Vector3, radius: f32, mask: i64) -> i32 {
+        if !center.x.is_finite() || !center.z.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return 0;
+        }
+        let r_sq = (radius as f64).powi(2);
+        self.agents
+            .iter()
+            .filter(|agent| {
+                if (agent.mask & mask) == 0 {
+                    return false;
+                }
+                let dx = agent.pos.x as f64 - center.x as f64;
+                let dz = agent.pos.z as f64 - center.z as f64;
+                dx * dx + dz * dz <= r_sq
+            })
+            .count() as i32
+    }
+
+    #[func]
+    fn get_agent_ids_in_cone(
+        &self,
+        origin: Vector3,
+        direction: Vector3,
+        radius: f32,
+        angle: f32,
+    ) -> PackedInt64Array {
+        self.query_cone(origin, direction, radius, angle, None)
+    }
+
+    #[func]
+    fn get_agent_ids_in_cone_filtered(
+        &self,
+        origin: Vector3,
+        direction: Vector3,
+        radius: f32,
+        angle: f32,
+        mask: i64,
+    ) -> PackedInt64Array {
+        self.query_cone(origin, direction, radius, angle, Some(mask))
+    }
+
+    #[func]
+    fn get_agent_ids_along_segment(&self, a: Vector3, b: Vector3, radius: f32) -> PackedInt64Array {
+        self.query_segment(a, b, radius, None)
+    }
+
+    #[func]
+    fn get_agent_ids_along_segment_filtered(
+        &self,
+        a: Vector3,
+        b: Vector3,
+        radius: f32,
+        mask: i64,
+    ) -> PackedInt64Array {
+        self.query_segment(a, b, radius, Some(mask))
+    }
+
+    #[func]
+    fn get_k_nearest_agents(&self, center: Vector3, k: i32, radius: f32) -> PackedInt64Array {
+        self.query_k_nearest(center, k, radius, None)
+    }
+
+    #[func]
+    fn get_k_nearest_agents_filtered(
+        &self,
+        center: Vector3,
+        k: i32,
+        radius: f32,
+        mask: i64,
+    ) -> PackedInt64Array {
+        self.query_k_nearest(center, k, radius, Some(mask))
+    }
+
+    #[func]
+    fn raycast_agents(&self, from: Vector3, to: Vector3, radius: f32) -> i64 {
+        self.query_raycast(from, to, radius, None)
+    }
+
+    #[func]
+    fn raycast_agents_filtered(&self, from: Vector3, to: Vector3, radius: f32, mask: i64) -> i64 {
+        self.query_raycast(from, to, radius, Some(mask))
+    }
+
+    fn query_valid_point(p: Vector3) -> bool {
+        p.x.is_finite() && p.z.is_finite()
+    }
+
+    fn query_valid_radius(radius: f32) -> bool {
+        radius.is_finite() && radius >= 0.0
+    }
+
+    fn query_matches(agent: &Agent, mask: Option<i64>) -> bool {
+        mask.map_or(true, |m| agent.mask & m != 0)
+    }
+
+    // Angle is the full aperture in radians, in [0, TAU].
+    fn query_cone(
+        &self,
+        origin: Vector3,
+        direction: Vector3,
+        radius: f32,
+        angle: f32,
+        mask: Option<i64>,
+    ) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !Self::query_valid_point(origin)
+            || !Self::query_valid_point(direction)
+            || !Self::query_valid_radius(radius)
+            || !angle.is_finite()
+            || !(0.0..=std::f32::consts::TAU).contains(&angle)
+            || mask == Some(0)
+        {
+            return ids;
+        }
+        let (ux, uz) = (direction.x as f64, direction.z as f64);
+        let length = ux.hypot(uz);
+        if length == 0.0 {
+            return ids;
+        }
+        let (ux, uz) = (ux / length, uz / length);
+        let threshold = ((angle as f64) * 0.5).cos();
+        let r2 = (radius as f64).powi(2);
+        for agent in &self.agents {
+            if !Self::query_matches(agent, mask) {
+                continue;
+            }
+            let x = agent.pos.x as f64 - origin.x as f64;
+            let z = agent.pos.z as f64 - origin.z as f64;
+            let d2 = x * x + z * z;
+            if d2 <= r2
+                && (d2 == 0.0
+                    || angle == std::f32::consts::TAU
+                    || (x * ux + z * uz) / d2.sqrt() >= threshold - 1e-12)
+            {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    fn query_segment(
+        &self,
+        a: Vector3,
+        b: Vector3,
+        radius: f32,
+        mask: Option<i64>,
+    ) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !Self::query_valid_point(a)
+            || !Self::query_valid_point(b)
+            || !Self::query_valid_radius(radius)
+            || mask == Some(0)
+        {
+            return ids;
+        }
+        let (dx, dz) = (b.x as f64 - a.x as f64, b.z as f64 - a.z as f64);
+        let len2 = dx * dx + dz * dz;
+        let r2 = (radius as f64).powi(2);
+        for agent in &self.agents {
+            if !Self::query_matches(agent, mask) {
+                continue;
+            }
+            let (x, z) = (
+                agent.pos.x as f64 - a.x as f64,
+                agent.pos.z as f64 - a.z as f64,
+            );
+            let t = if len2 == 0.0 {
+                0.0
+            } else {
+                ((x * dx + z * dz) / len2).clamp(0.0, 1.0)
+            };
+            let (ex, ez) = (x - t * dx, z - t * dz);
+            if ex * ex + ez * ez <= r2 {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    fn query_k_nearest(
+        &self,
+        center: Vector3,
+        k: i32,
+        radius: f32,
+        mask: Option<i64>,
+    ) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if k <= 0
+            || !Self::query_valid_point(center)
+            || !Self::query_valid_radius(radius)
+            || mask == Some(0)
+        {
+            return ids;
+        }
+        let r2 = (radius as f64).powi(2);
+        let mut candidates: Vec<(f64, i64)> = Vec::new();
+        for agent in &self.agents {
+            if !Self::query_matches(agent, mask) {
+                continue;
+            }
+            let (x, z) = (
+                agent.pos.x as f64 - center.x as f64,
+                agent.pos.z as f64 - center.z as f64,
+            );
+            let d2 = x * x + z * z;
+            if d2 <= r2 {
+                candidates.push((d2, agent.id));
+            }
+        }
+        let cmp = |a: &(f64, i64), b: &(f64, i64)| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1));
+        let n = (k as usize).min(candidates.len());
+        if n < candidates.len() {
+            candidates.select_nth_unstable_by(n, cmp);
+            candidates.truncate(n);
+        }
+        candidates.sort_unstable_by(cmp);
+        for (_, id) in candidates {
+            ids.push(id);
+        }
+        ids
+    }
+
+    // First intersection with an XZ circle of the supplied radius around each agent.
+    fn query_raycast(&self, from: Vector3, to: Vector3, radius: f32, mask: Option<i64>) -> i64 {
+        if !Self::query_valid_point(from)
+            || !Self::query_valid_point(to)
+            || !Self::query_valid_radius(radius)
+            || mask == Some(0)
+        {
+            return 0;
+        }
+        let (dx, dz) = (to.x as f64 - from.x as f64, to.z as f64 - from.z as f64);
+        let length = dx.hypot(dz);
+        let (ux, uz) = if length == 0.0 {
+            (0.0, 0.0)
+        } else {
+            (dx / length, dz / length)
+        };
+        let r2 = (radius as f64).powi(2);
+        let mut best = length;
+        let mut best_id = 0;
+        for agent in &self.agents {
+            if !Self::query_matches(agent, mask) {
+                continue;
+            }
+            let (x, z) = (
+                agent.pos.x as f64 - from.x as f64,
+                agent.pos.z as f64 - from.z as f64,
+            );
+            let d2 = x * x + z * z;
+            let hit = if d2 <= r2 {
+                0.0
+            } else {
+                if length == 0.0 {
+                    continue;
+                }
+                let projection = x * ux + z * uz;
+                if projection < 0.0 {
+                    continue;
+                }
+                let cross = x * uz - z * ux;
+                let discriminant = r2 - cross * cross;
+                if discriminant < 0.0 {
+                    continue;
+                }
+                (projection - discriminant.sqrt()).max(0.0)
+            };
+            if hit <= best && (best_id == 0 || hit < best || agent.id < best_id) {
+                best = hit;
+                best_id = agent.id;
+            }
+        }
+        best_id
+    }
+
+    #[func]
+    fn get_agent_limit(&self) -> i32 {
+        self.max_agents
+    }
+
+    #[func]
+    fn set_agent_limit(&mut self, limit: i32) -> bool {
+        if limit < 0 || (limit > 0 && (limit as usize) < self.agents.len()) {
+            return false;
+        }
+        let was_full = self.max_agents > 0 && self.agents.len() >= self.agent_limit();
+        self.max_agents = limit;
+        if !was_full && limit > 0 && self.agents.len() >= self.agent_limit() {
+            self.queue_event("agent_limit_reached", &[]);
+        }
+        true
+    }
+
+    #[func]
+    fn reserve_capacity(&mut self, capacity: i32) -> bool {
+        if capacity < 0 || capacity as usize > self.agent_limit() {
+            return false;
+        }
+        let Some(mut mm) = self.base().get_multimesh() else {
+            return false;
+        };
+        let old_capacity = mm.get_instance_count();
+        if capacity <= old_capacity {
+            return true;
+        }
+        // Preserve externally assigned custom data for existing active slots.
+        let custom = if mm.is_using_custom_data() && !self.enable_agent_custom_data {
+            (0..self.agents.len())
+                .map(|i| mm.get_instance_custom_data(i as i32))
+                .collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        mm.set_instance_count(capacity);
+        let mut rs = RenderingServer::singleton();
+        let rid = mm.get_rid();
+        for (i, transform) in self.transforms_buffer.iter().enumerate() {
+            rs.multimesh_instance_set_transform(rid, i as i32, *transform);
+            if mm.is_using_colors() {
+                mm.set_instance_color(i as i32, self.agents[i].color);
+            }
+            if self.enable_agent_custom_data && mm.is_using_custom_data() {
+                mm.set_instance_custom_data(i as i32, self.agents[i].custom_data);
+            } else if let Some(value) = custom.get(i) {
+                mm.set_instance_custom_data(i as i32, *value);
+            }
+        }
+        mm.set_visible_instance_count(self.agents.len() as i32);
+        let actual = mm.get_instance_count();
+        if actual != old_capacity {
+            self.queue_event("capacity_changed", &[actual.to_variant()]);
+        }
+        actual >= capacity
+    }
+
+    #[func]
+    fn get_agent_ids_outside_radius(&self, center: Vector3, radius: f32) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        if !center.x.is_finite() || !center.z.is_finite() || !radius.is_finite() || radius < 0.0 {
+            return ids;
+        }
+        let r_sq = (radius as f64).powi(2);
+        for agent in &self.agents {
+            let dx = agent.pos.x as f64 - center.x as f64;
+            let dz = agent.pos.z as f64 - center.z as f64;
+            if dx * dx + dz * dz > r_sq {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn remove_agents_outside_radius(&mut self, center: Vector3, radius: f32) -> i32 {
+        let ids = self.get_agent_ids_outside_radius(center, radius);
+        self.remove_agents(ids)
+    }
+
+    #[func]
+    fn set_agent_custom_data(&mut self, id: i64, data: Color) -> bool {
+        if !self.enable_agent_custom_data
+            || ![data.r, data.g, data.b, data.a]
+                .iter()
+                .all(|v| v.is_finite())
+        {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        let Some(mut mm) = self.base().get_multimesh() else {
+            return false;
+        };
+        if !mm.is_using_custom_data() {
+            return false;
+        }
+        self.agents[i].custom_data = data;
+        mm.set_instance_custom_data(i as i32, data);
+        true
+    }
+
+    #[func]
+    fn get_agent_custom_data(&self, id: i64) -> Color {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].custom_data)
+            .unwrap_or(Color::from_rgba(0.0, 0.0, 0.0, 0.0))
+    }
+
+    #[func]
+    fn set_agents_custom_data(&mut self, ids: PackedInt64Array, data: Color) -> i32 {
+        if !self.enable_agent_custom_data
+            || ![data.r, data.g, data.b, data.a]
+                .iter()
+                .all(|v| v.is_finite())
+        {
+            return 0;
+        }
+        let Some(mut mm) = self.base().get_multimesh() else {
+            return 0;
+        };
+        if !mm.is_using_custom_data() {
+            return 0;
+        }
+        let bulk = ids.len() >= (mm.get_instance_count() as usize / 4).max(64);
+        let mut updated = 0;
+        for id in ids.as_slice() {
+            if let Some(&i) = self.agent_indices.get(id) {
+                self.agents[i].custom_data = data;
+                if !bulk {
+                    mm.set_instance_custom_data(i as i32, data);
+                }
+                updated += 1;
+            }
+        }
+        if bulk && updated > 0 {
+            self.upload_visual_buffer(&mm, &mut RenderingServer::singleton());
+        }
+        updated
+    }
+
+    #[func]
+    fn reset_agent_custom_data(&mut self, id: i64) -> bool {
+        self.set_agent_custom_data(id, Color::from_rgba(0.0, 0.0, 0.0, 0.0))
+    }
+
+    #[func]
+    fn reset_agents_custom_data(&mut self, ids: PackedInt64Array) -> i32 {
+        self.set_agents_custom_data(ids, Color::from_rgba(0.0, 0.0, 0.0, 0.0))
+    }
+
+    #[func]
+    fn set_agent_facing(&mut self, id: i64, direction: Vector3) -> bool {
+        if !direction.x.is_finite() || !direction.z.is_finite() {
+            return false;
+        }
+        let length = (direction.x as f64).hypot(direction.z as f64);
+        if length == 0.0 {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].facing_override = Some(Vector3::new(
+            (direction.x as f64 / length) as f32,
+            0.0,
+            (direction.z as f64 / length) as f32,
+        ));
+        true
+    }
+
+    #[func]
+    fn get_agent_forward(&self, id: i64) -> Vector3 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| {
+                let rows = self.transforms_buffer[i].basis.rows;
+                Vector3::new(rows[0].z, rows[1].z, rows[2].z).normalized()
+            })
+            .unwrap_or(Vector3::INF)
+    }
+
+    #[func]
+    fn clear_agent_facing(&mut self, id: i64) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].facing_override = None;
+        true
+    }
+
+    #[func]
+    fn set_agents_facing(&mut self, ids: PackedInt64Array, direction: Vector3) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_facing(id, direction) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn clear_agents_facing(&mut self, ids: PackedInt64Array) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.clear_agent_facing(id) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn set_agent_animation_speed(&mut self, id: i64, speed: f32) -> bool {
+        if !speed.is_finite() || !(0.0..=100.0).contains(&speed) {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].animation_speed = speed;
+        true
+    }
+
+    #[func]
+    fn get_agent_animation_speed(&self, id: i64) -> f32 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].animation_speed)
+            .unwrap_or(-1.0)
+    }
+
+    #[func]
+    fn set_agents_animation_speed(&mut self, ids: PackedInt64Array, speed: f32) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_animation_speed(id, speed) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn set_agent_animation_phase(&mut self, id: i64, phase: f32) -> bool {
+        if !phase.is_finite() {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].phase = phase.rem_euclid(std::f32::consts::TAU);
+        true
+    }
+
+    #[func]
+    fn get_agent_animation_phase(&self, id: i64) -> f32 {
+        self.agent_indices
+            .get(&id)
+            .map(|&i| self.agents[i].phase)
+            .unwrap_or(-1.0)
+    }
+
+    // Arrival is geometric only; it does not change steering or movement.
+    // Default includes the existing target-node collision clearance.
+    fn default_arrival_radius(target_radius: f32) -> f32 {
+        (target_radius.max(0.0) + 0.5).max(0.5)
+    }
+
+    fn update_arrival(agent: &mut Agent, target: Vector3, target_radius: f32) {
+        let target = agent.target_override.unwrap_or(target);
+        let radius = agent.arrival_radius_override.unwrap_or_else(|| {
+            Self::default_arrival_radius(if agent.target_override.is_some() {
+                0.0
+            } else {
+                target_radius
+            })
+        });
+        let threshold = radius as f64 * if agent.reached_target { 1.25 } else { 1.0 };
+        let dx = agent.pos.x as f64 - target.x as f64;
+        let dz = agent.pos.z as f64 - target.z as f64;
+        let reached = dx * dx + dz * dz <= threshold * threshold;
+        agent.arrival_transition = match (agent.reached_target, reached) {
+            (false, true) => 1,
+            (true, false) => -1,
+            _ => 0,
+        };
+        agent.reached_target = reached;
+    }
+
+    #[func]
+    fn has_agent_reached_target(&self, id: i64) -> bool {
+        self.agent_indices
+            .get(&id)
+            .is_some_and(|&i| self.agents[i].reached_target)
+    }
+
+    #[func]
+    fn get_agents_at_target(&self) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for agent in &self.agents {
+            if agent.reached_target {
+                ids.push(agent.id);
+            }
+        }
+        ids
+    }
+
+    #[func]
+    fn set_agent_arrival_radius(&mut self, id: i64, radius: f32) -> bool {
+        if !radius.is_finite() || radius < 0.0 {
+            return false;
+        }
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].arrival_radius_override = Some(radius);
+        true
+    }
+
+    #[func]
+    fn get_agent_arrival_radius(&self, id: i64) -> f32 {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return -1.0;
+        };
+        let agent = &self.agents[i];
+        agent.arrival_radius_override.unwrap_or_else(|| {
+            let radius = if agent.target_override.is_none()
+                && self
+                    .target_node
+                    .as_ref()
+                    .is_some_and(|node| node.is_instance_valid())
+            {
+                self.target_radius
+            } else {
+                0.0
+            };
+            Self::default_arrival_radius(radius)
+        })
+    }
+
+    #[func]
+    fn reset_agent_arrival_radius(&mut self, id: i64) -> bool {
+        let Some(&i) = self.agent_indices.get(&id) else {
+            return false;
+        };
+        self.agents[i].arrival_radius_override = None;
+        true
+    }
+
+    #[func]
+    fn set_agents_arrival_radius(&mut self, ids: PackedInt64Array, radius: f32) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.set_agent_arrival_radius(id, radius) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    #[func]
+    fn reset_agents_arrival_radius(&mut self, ids: PackedInt64Array) -> i32 {
+        let mut updated = 0;
+        for &id in ids.as_slice() {
+            if self.reset_agent_arrival_radius(id) {
+                updated += 1;
+            }
+        }
+        updated
+    }
+
+    // Managed runtime obstacle IDs are independent of agent IDs.
+    fn valid_cylinder(x: f32, z: f32, radius: f32) -> bool {
+        x.is_finite()
+            && z.is_finite()
+            && radius.is_finite()
+            && radius > 0.0
+            && (radius + 0.45).powi(2).is_finite()
+            && (x.abs() + radius + 0.45).is_finite()
+            && (z.abs() + radius + 0.45).is_finite()
+    }
+
+    fn make_runtime_box(x: f32, z: f32, size_x: f32, size_z: f32, yaw: f32) -> Option<RotatedBox> {
+        if !x.is_finite()
+            || !z.is_finite()
+            || !size_x.is_finite()
+            || !size_z.is_finite()
+            || !yaw.is_finite()
+            || size_x <= 0.0
+            || size_z <= 0.0
+            || !(x.abs() + size_x * 0.5 + size_z * 0.5 + 0.8).is_finite()
+            || !(z.abs() + size_x * 0.5 + size_z * 0.5 + 0.8).is_finite()
+        {
+            return None;
+        }
+        Some(RotatedBox {
+            cx: x,
+            cz: z,
+            half_x: size_x * 0.5,
+            half_z: size_z * 0.5,
+            cos_y: yaw.cos(),
+            sin_y: -yaw.sin(),
+        })
+    }
+
+    #[func]
+    fn create_cylinder_obstacle(&mut self, x: f32, z: f32, radius: f32) -> i64 {
+        if !Self::valid_cylinder(x, z, radius)
+            || self.next_obstacle_id == i64::MAX
+            || self.obstacle_indices.len() >= i32::MAX as usize
+        {
+            return 0;
+        }
+        let id = self.next_obstacle_id;
+        self.next_obstacle_id += 1;
+        self.obstacle_indices
+            .insert(id, (false, self.runtime_cylinders.len()));
+        self.runtime_cylinders.push((x, z, radius));
+        self.runtime_cylinder_ids.push(id);
+        id
+    }
+
+    #[func]
+    fn create_box_obstacle(&mut self, x: f32, z: f32, size_x: f32, size_z: f32, yaw: f32) -> i64 {
+        let Some(b) = Self::make_runtime_box(x, z, size_x, size_z, yaw) else {
+            return 0;
+        };
+        if self.next_obstacle_id == i64::MAX || self.obstacle_indices.len() >= i32::MAX as usize {
+            return 0;
+        }
+        let id = self.next_obstacle_id;
+        self.next_obstacle_id += 1;
+        self.obstacle_indices
+            .insert(id, (true, self.runtime_boxes.len()));
+        self.runtime_boxes.push(b);
+        self.runtime_box_ids.push(id);
+        id
+    }
+
+    #[func]
+    fn remove_obstacle(&mut self, id: i64) -> bool {
+        let Some((is_box, index)) = self.obstacle_indices.remove(&id) else {
+            return false;
+        };
+        if is_box {
+            self.runtime_boxes.swap_remove(index);
+            self.runtime_box_ids.swap_remove(index);
+            if let Some(&moved) = self.runtime_box_ids.get(index) {
+                self.obstacle_indices.insert(moved, (true, index));
+            }
+        } else {
+            self.runtime_cylinders.swap_remove(index);
+            self.runtime_cylinder_ids.swap_remove(index);
+            if let Some(&moved) = self.runtime_cylinder_ids.get(index) {
+                self.obstacle_indices.insert(moved, (false, index));
+            }
+        }
+        true
+    }
+
+    #[func]
+    fn has_obstacle(&self, id: i64) -> bool {
+        self.obstacle_indices.contains_key(&id)
+    }
+
+    #[func]
+    fn update_cylinder_obstacle(&mut self, id: i64, x: f32, z: f32, radius: f32) -> bool {
+        if !Self::valid_cylinder(x, z, radius) {
+            return false;
+        }
+        let Some(&(false, index)) = self.obstacle_indices.get(&id) else {
+            return false;
+        };
+        self.runtime_cylinders[index] = (x, z, radius);
+        true
+    }
+
+    #[func]
+    fn update_box_obstacle(
+        &mut self,
+        id: i64,
+        x: f32,
+        z: f32,
+        size_x: f32,
+        size_z: f32,
+        yaw: f32,
+    ) -> bool {
+        let Some(b) = Self::make_runtime_box(x, z, size_x, size_z, yaw) else {
+            return false;
+        };
+        let Some(&(true, index)) = self.obstacle_indices.get(&id) else {
+            return false;
+        };
+        self.runtime_boxes[index] = b;
+        true
+    }
+
+    #[func]
+    fn get_obstacle_count(&self) -> i32 {
+        self.obstacle_indices.len() as i32
+    }
+
+    #[func]
+    fn get_all_obstacle_ids(&self) -> PackedInt64Array {
+        let mut ids = PackedInt64Array::new();
+        for &id in self
+            .runtime_cylinder_ids
+            .iter()
+            .chain(self.runtime_box_ids.iter())
+        {
+            ids.push(id);
+        }
+        ids
     }
 }

@@ -1,9 +1,9 @@
 [gd_scene format=3 uid="uid://b0eypqhi6aj26"]
 
 [ext_resource type="Script" uid="uid://yxq60vx5dtas" path="res://addons/aleksandrovskoye_crowd/demo/demo_player.gd" id="1_4xcwo"]
-[ext_resource type="ArrayMesh" uid="uid://5xrve7h1u6le" path="res://zombie_merged.tres" id="1_8s6ne"]
+[ext_resource type="ArrayMesh" uid="uid://5xrve7h1u6le" path="res://addons/aleksandrovskoye_crowd/demo/character-zombie_demo_arena.tres" id="1_8s6ne"]
 [ext_resource type="Script" uid="uid://bwa2ynls074v1" path="res://addons/aleksandrovskoye_crowd/demo/hud.gd" id="2_5myaa"]
-[ext_resource type="Shader" uid="uid://bo7qwonjqfpsy" path="res://addons/aleksandrovskoye_crowd/demo/crowd_floor_shadow (2).gdshader" id="4_8s6ne"]
+[ext_resource type="Shader" uid="uid://bo7qwonjqfpsy" path="res://addons/aleksandrovskoye_crowd/demo/crowd_floor_shadow.gdshader" id="4_8s6ne"]
 
 [sub_resource type="MultiMesh" id="MultiMesh_a202f"]
 mesh = ExtResource("1_8s6ne")
@@ -72,12 +72,16 @@ shape = SubResource("BoxShape3D_1n5va")
 transform = Transform3D(3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 2.4405031, 0)
 mesh = SubResource("CapsuleMesh_1n5va")
 
-[node name="FPSLabel" type="Label" parent="." unique_id=620682203]
+[node name="FPSLabel" type="RichTextLabel" parent="." unique_id=877907684]
 offset_left = 20.0
 offset_top = 20.0
-offset_right = 60.0
+offset_right = 570.0
 offset_bottom = 65.0
-theme_override_font_sizes/font_size = 32
+theme_override_colors/default_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/normal_font_size = 22
+theme_override_font_sizes/bold_font_size = 22
 script = ExtResource("2_5myaa")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=920937673]

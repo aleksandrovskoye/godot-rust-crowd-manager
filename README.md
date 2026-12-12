@@ -1,177 +1,230 @@
 # Rust Crowd Manager for Godot 4
 
-![Rust Crowd Manager](.github/assets/screenshot-logo.jpg) 
+![Rust Crowd Manager](.github/assets/screenshot-logo.jpg)
 
-A high-performance, multithreaded 3D crowd simulation plugin for **Godot 4**, written in **Rust** (`gdext`) and powered by `rayon` and `MultiMeshInstance3D`. Designed for games featuring massive hordes, large-scale battles, and dynamic swarm movement without GDScript overhead.
+**v0.2.0 — Gameplay API Update** · MIT License · Free and Open Source
+
+A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust using gdext, Rayon and MultiMeshInstance3D.
+
+Designed to efficiently simulate, render and manage large populations of agents without the overhead of individual scene nodes or physics bodies. Provides an extensive Gameplay API for building custom behaviors, interactions and gameplay systems.
+
+Control your crowds directly from GDScript. No Rust programming is required to use the packaged extension.
 
 <p align="center">
-  <img src=".github/assets/worktest.gif" alt="Demonstration" width="100%">
+  <img src=".github/assets/worktest.gif" alt="Crowd simulation demonstration" width="100%">
 </p>
 
-**Version 0.1.5 — Performance Update**
+[Download releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) · [Godot Asset Library](https://godotengine.org/asset-library/asset/5651) · [Godot Asset Store](https://store.godotengine.org/asset/aleksandrovskoye/rust-crowd-manager/) · [Documentation](docs/GETTING_STARTED.md)
 
-## Features
+## What's new in v0.2.0?
 
-- **Native Rust Performance:** Uses Rayon parallel iterators and a spatial hash grid for local neighbor separation, target pursuit, and obstacle handling in native Rust. Performance depends on crowd density and scene complexity.
-- **Zero-Code Obstacle Detection:** Automatically scans the scene on startup for any `MeshInstance3D` (`BoxMesh` or `CylinderMesh`) added to the `"crowd_obstacle"` group, supporting arbitrary Y-axis rotations and dynamic runtime updates.
-- **Target Tracking & Personal Space:** Assign any `Node3D` to `target_node` in the Inspector (or pass coordinates via `target_position`) with a configurable `target_radius` buffer to help keep agents outside the target.
-- **Built-in Combat API:** Radius queries to detect enemies within attack range of the player and instantly remove single or multiple agents on hit.
+The Gameplay API expands the original crowd simulation into a programmable foundation for your own gameplay systems: **120 public methods, 8 signals and 17 Inspector properties**.
 
-- **Configurable Multithreading:** Automatic worker selection, sequential mode, and explicit worker counts.
-- **Optimized Rendering:** Bulk MultiMesh transform uploads through RenderingServer when per-instance colors and custom data are disabled.
-- **Crowd Shadows:** Optional shared crowd shadow texture.
-- **Performance Profiling:** Built-in timings for simulation and rendering submission.
+- **Agent lifecycle:** stable IDs, individual and batch spawning/removal, population limits and reusable MultiMesh capacity.
+- **Individual movement:** speed and target overrides, teleportation, velocity access, pause/resume and decaying impulses.
+- **Batch API:** configure thousands of agents with fewer GDScript-to-Rust calls.
+- **Spatial queries:** radius, rectangle, cone, segment, nearest and K-nearest searches, plus agent raycasts in the XZ plane.
+- **Metadata:** integer tags and bitmask filtering for factions, unit types and gameplay selection.
+- **Visual control:** per-agent colors, uniform scale, custom shader data, facing and procedural animation speed/phase.
+- **Target arrival:** configurable detection radii, hysteresis and arrival/departure signals.
+- **Dynamic obstacles:** create, update and remove cylinders and rotated boxes using stable obstacle IDs.
+- **Lifecycle signals:** deferred batch notifications for spawning, removal, clearing, population, capacity and limits.
 
-## Performance Benchmarks
+Build your own combat, health, targeting and animation systems using the public API.
 
-Observed FPS snapshots with 35,000 agents using a 703-triangle zombie mesh (24,605,000 base instance triangles).
+## Core simulation
 
-| CPU | GPU | Idle FPS | Moving FPS |
-| :--- | :--- | ---: | ---: |
-| Intel Core i5-13400 | NVIDIA RTX 4060 Ti | 101 | 109 |
-| AMD Ryzen 5 5600 | NVIDIA RTX 4070 Ti | 147 | 180 |
+- Native Rust simulation with Rayon parallel processing and a spatial hash grid for local separation.
+- Shared or individual targets, local steering and obstacle correction.
+- Bulk RenderingServer uploads, including managed instance colors and custom data.
+- Automatic or manually configured simulation worker counts.
+- Optional shared crowd shadow texture and built-in CPU profiler.
+- Scene obstacle discovery using the `crowd_obstacle` group.
 
-Test configuration: Godot 4.7.2, Forward+, 2560 × 1440, automatic simulation threads, crowd shadows enabled, Depth Prepass disabled. These are individual observed readings, not averaged or guaranteed FPS. Base triangle count does not represent total GPU work across render passes.
+## Performance
 
-**Rendering tip:** Disabling Depth Prepass in Project Settings → Rendering → Driver improved performance in the benchmark scene. This is optional and may affect other scenes differently. The plugin does not change this project-wide setting automatically.
+Final v0.2.0 development measurements with **35,000 agents** on a Ryzen 5 5600, RTX 4070 Ti and 16 GB RAM, using 10 simulation workers at 60 Hz.
+
+| Scenario | Average CPU time |
+|---|---:|
+| Core simulation | 5.29 ms |
+| Visual API and individual overrides | 5.44 ms |
+| Gameplay configuration + 100 moving obstacles | 6.78 ms |
+| Same scenario including obstacle API updates | 6.84 ms |
+
+These simulation benchmarks used a camera-free test scene. The visual configuration added approximately 2.88% to the baseline Rust processing time. The combined obstacle scenario includes separately measured GDScript obstacle update calls, not the entire engine frame.
+
+### Rendered arena demo
+
+**Test hardware:** AMD Ryzen 5 5600, NVIDIA GeForce RTX 4070 Ti (12 GB), 16 GB RAM.
+
+| Version | Idle FPS | Moving FPS |
+|---|---:|---:|
+| v0.1.5 | 147 | 180 |
+| v0.2.0 | 143 | 193 |
+
+35,000 zombie models, 703 base triangles per model (24.605 million instance triangles before render passes), 2560 × 1440 resolution, Forward+ renderer, VSync and Depth Prepass disabled.
+
+These results represent observed performance snapshots rather than controlled A/B benchmark averages or guaranteed FPS.
+
+Final validation included 84 automated checks and a combined stress test that created 535,000 agents across 100 replacement cycles with 35,000 active agents. See the [Performance Guide](docs/PERFORMANCE.md) for methodology, historical thread scaling, batch timings, spatial queries and optimization advice.
+
+**Rendering tip:** disabling Depth Prepass in Project Settings → Rendering → Driver improved performance in the benchmark scene. This is optional and may affect other scenes differently. The extension never changes this project-wide setting automatically.
 
 ## Installation
 
-1. Download the packaged ZIP from [GitHub Releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) and extract it. Copy the `addons/aleksandrovskoye_crowd` folder into your Godot 4 project's `res://addons/` directory.
-2. Reload your project (`Project -> Reload Current Project`).
-3. Add a **`RustCrowdManager`** node (inherits from `MultiMeshInstance3D`) to your 3D scene.
+**Requirements:**
+- Minimum Godot version: 4.7
+- Tested with Godot 4.7.2.
 
-*(Note: Precompiled binaries are provided for **Windows (`x86_64`)**, **Linux (`x86_64`)**, and **macOS (Universal: Intel & Apple Silicon)** via automated GitHub Actions builds. Full Rust source code is included in addons/aleksandrovskoye_crowd/rust/ in this repository if you wish to compile it manually.)*
+1. Download the packaged ZIP from [GitHub Releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases).
+2. Copy `addons/aleksandrovskoye_crowd` into your project's `addons/` directory.
+3. Reload the project using **Project → Reload Current Project**.
+4. Add a `RustCrowdManager` node to a 3D scene.
 
-## Running the Demo Scene
+The extension inherits from `MultiMeshInstance3D`. Use a native binary matching your operating system and architecture. The build targets are Windows x86_64, Linux x86_64 and universal macOS (Intel and Apple Silicon); consult the release assets for actual availability. Final runtime validation was performed on Windows; other platforms and older Godot versions are not yet runtime-verified for this release. The descriptor's minimum version is not a guarantee of compatibility.
 
-This repository includes a ready-to-play demo arena in the addons/aleksandrovskoye_crowd/demo/ folder: 
+## Quick start
 
-1. Open `res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn` in Godot 4 and press **`F6`** to run the current scene.
-2. **Controls:**
-   - **`WASD` / `Arrow Keys`:** Move the player capsule around the arena.
-   - **`Left Mouse Button (LMB)`:** Melee AoE strike around the player.
-   - **`Right Mouse Button (RMB)`:** Ranged explosion at the mouse cursor position.
-   - **`R`:** Respawn the entire crowd.
+Set **Count** to `0`, **Initial Capacity** to `1000`, and optionally enable **Agent Colors** before running the scene. Keep the manager and its parent transforms at identity. A fallback capsule mesh is created if no MultiMesh is assigned.
 
-## Quick Start & Combat API
-
-### 1. Setting up Obstacles
-Select any static wall, pillar, or crate (`MeshInstance3D` with `BoxMesh` or `CylinderMesh`), go to **Node -> Groups**, and add it to the **`crowd_obstacle`** group. `RustCrowdManager` will automatically register its bounds on start.
-
-### 2. Enemy Attack Radius (Damaging the Player)
-When enemies reach the player and stop at `target_radius`, you can check how many agents are within melee attack range around the player using `get_agents_in_radius(center, radius)`:
+Attach a script to the parent of the manager:
 
 ```gdscript
-extends CharacterBody3D
+extends Node3D
 
-@onready var crowd = $"../RustCrowdManager"
-var hp: float = 100.0
+@onready var crowd = $RustCrowdManager
 
-func _physics_process(delta: float) -> void:
-	# Check for agents within enemy attack range (slightly larger than target_radius)
-	var attack_range = crowd.target_radius + 0.8
-	var attackers: PackedVector3Array = crowd.get_agents_in_radius(global_position, attack_range)
+func _ready() -> void:
+    var positions := PackedVector3Array()
+    for i in range(1000):
+        positions.append(Vector3(randf_range(-30.0, 30.0), 0.0,
+            randf_range(-30.0, 30.0)))
 
-	if attackers.size() > 0:
-		hp = max(0.0, hp - attackers.size() * 10.0 * delta)
+    var ids: PackedInt64Array = crowd.spawn_agents(positions)
+    var valid_ids := PackedInt64Array()
+    for id in ids:
+        if id != 0:
+            valid_ids.append(id)
+
+    crowd.set_agents_speed(valid_ids, 6.0)
+    crowd.set_agents_target(valid_ids, Vector3(20, 0, 20))
+    crowd.set_agents_color(valid_ids, Color.GREEN)
 ```
 
-### 3. Player Attacks (Single-Target & AoE)
-Remove agents on hit and retrieve their simulation positions to spawn particles or loot:
+For visible instance colors, enable **Vertex Color → Use as Albedo** on the mesh material or use a shader that consumes instance colors. Add a floor, camera and light to view the crowd.
+
+### Query and interact
 
 ```gdscript
-# Single-target hit (e.g., bullet impact): returns killed agent position or Vector3.INF
-var hit_pos: Vector3 = crowd.kill_nearest_agent(bullet.global_position, 0.8)
-if hit_pos != Vector3.INF:
-	spawn_hit_effect(hit_pos)
+# Find a nearby agent, then apply knockback.
+var id: int = crowd.get_nearest_agent(Vector3.ZERO, 10.0)
+if id != 0:
+    crowd.apply_agent_impulse(id, Vector3(12, 0, 0))
 
-# Area-of-effect (AoE) attack: kills all agents inside radius and returns their positions
-var killed_positions: PackedVector3Array = crowd.kill_agents_in_radius(explosion_pos, 5.0)
-for pos in killed_positions:
-	spawn_explosion_effect(pos)
+# Remove agents in an area using stable IDs.
+var hits: PackedInt64Array = crowd.get_agent_ids_in_radius(Vector3.ZERO, 5.0)
+crowd.remove_agents(hits)
 ```
 
-## Inspector Properties
+### Dynamic obstacles
 
-| Property | Default | Description |
-| :--- | :--- | :--- |
-| `count` | `5000` | Number of agents spawned in the crowd. |
-| `spawn_radius` | `40.0` | Radius of the initial circular spawn area. |
-| `move_speed` | `6.0` | Movement speed of agents. |
-| `separation_radius` | `1.1` | Personal space radius between neighboring agents. |
-| `separation_force` | `12.0` | Repulsion strength keeping agents from stacking. |
-| `target_node` | `null` | Optional `Node3D` target (e.g., Player) that the crowd automatically follows. |
-| `target_position` | `(0, 0, 0)` | Target coordinates used when `target_node` is not assigned. |
-| `target_radius` | `0.8` | Target-node spacing radius used by the simulation. |
-| `dynamic_obstacles` | `false` | If enabled, re-scans `"crowd_obstacle"` transforms every physics frame for moving walls/doors. |
-
-
-| `simulation_threads` | `0` | Automatic worker selection (0), sequential (1), or explicit worker count (2+). |
-| `enable_profiling` | `false` | Collect internal performance timings. |
-| `enable_crowd_shadow` | `true` | Update the shared crowd shadow texture. |
-| `shadow_area_size` | `160.0` | Width of the shadow coverage area. |
-
-## Multithreading
-
-- `0` (default): automatic selection, normally available logical CPUs minus two, with at least one worker. Crowds below 1,024 agents use sequential simulation in automatic mode.
-- `1`: sequential main simulation loops.
-- `2+`: requested worker count, capped at available logical CPUs.
+Add a `MeshInstance3D` with a BoxMesh or CylinderMesh to the `crowd_obstacle` group for scene discovery, or manage obstacles directly:
 
 ```gdscript
-crowd.configure_simulation_threads(0)
-print(crowd.get_active_simulation_threads())
+var obstacle_id: int = crowd.create_box_obstacle(10.0, 0.0, 4.0, 2.0, 0.0)
+if obstacle_id != 0:
+    crowd.update_box_obstacle(obstacle_id, 12.0, 0.0, 4.0, 2.0, PI / 4.0)
 ```
 
-Worker changes take effect during simulation. The active thread count refers to the main simulation worker pool, not all engine or Rayon activity.
+Runtime obstacles survive scene rescans. Box dimensions are full sizes and yaw is in radians.
 
-## Performance Profiling
+## Included demos
 
-Enable `enable_profiling` and read `get_profile_stats()` from GDScript. The returned `PackedFloat32Array` contains timings in milliseconds:
+Open a scene and press **F6**.
 
-| Index | Measurement |
-| ---: | :--- |
-| 0 | Spatial grid |
-| 1 | Separation, target pursuit and velocity calculation |
-| 2 | Movement, obstacle correction and procedural animation |
-| 3 | RenderingServer submission |
-| 4 | Crowd shadow update |
-| 5 | Total Rust physics processing |
-| 6 | Peak total processing time |
+### Arena
 
-Statistics are updated every 30 profiled physics ticks. Indices 0–5 are averages; index 6 is the peak for that window. Rendering submission time is CPU-side, not GPU render time.
+`res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn`
 
-## Current Scope
+Large crowd pursuit, separation, obstacles, procedural animation, shadows, combat and profiling.
 
-Agents move on the XZ plane and share a target and movement speed within each manager. Animation is procedural mesh movement, not skeletal animation. For the current implementation, keep the manager at the world origin with identity rotation and scale when using world-space targets and queries.
+| Control | Action |
+|---|---|
+| WASD / Arrow keys | Move player |
+| Left mouse button | Melee attack |
+| Right mouse button | Explosion |
+| R | Respawn crowd |
 
-`spawn_crowd()` replaces the entire crowd; incremental spawning, stable agent IDs, individual targets and speeds are not yet available. Full navigation/pathfinding and terrain following are outside the current implementation. A future Gameplay API update is planned.
+### Gameplay API
 
-## Building from Source
+`res://addons/aleksandrovskoye_crowd/demo/demo_gameplay_api.tscn`
 
-With Rust and Cargo installed, run from the repository root:
+Three runtime spawners with different speeds, colors, scales and individual destinations. Includes a live population and event HUD.
+
+| Control | Action |
+|---|---|
+| 1 / 2 | Follow player / Individual targets |
+| 3 / 4 / 5 | Toggle slow / normal / fast spawner |
+| 6 | Toggle all spawners |
+| C | Clear agents |
+| WASD / Arrow keys | Move player |
+| Left / right mouse button | Melee / explosion |
+
+## Documentation
+
+| Guide | Description |
+|---|---|
+| [Getting Started](docs/GETTING_STARTED.md) | Installation, first crowd and configuration |
+| [API Reference](docs/API_REFERENCE.md) | All 120 methods, 8 signals and 17 properties |
+| [Examples](docs/EXAMPLES.md) | Wave spawners, RTS orders, tower defense, combat and shaders |
+| [Performance](docs/PERFORMANCE.md) | Benchmarks, profiling and optimization |
+| [Limitations](docs/LIMITATIONS.md) | Architecture, compatibility and current scope |
+| [Changelog](CHANGELOG.md) | Release history |
+
+## Important usage notes
+
+- Simulation is planar (XZ); terrain following, vertical physics and global pathfinding are not implemented.
+- Agents are lightweight data, not individual Godot nodes. IDs are stable during an agent's lifetime; MultiMesh slot indices are not.
+- Queries use agent positions, not mesh collision shapes. Agent raycasts do not test walls. Public spatial queries currently scan the active population.
+- Visual scale does not change collision radius. Animation is procedural, not skeletal.
+- Use managed custom data for reliable per-agent shader values through population changes.
+- Prefer batch operations, preallocate capacity and stagger frequent gameplay queries. Automatic threading uses available logical CPUs minus two (minimum one), and sequential simulation below 1,024 agents.
+- Signals are deferred; event payloads describe the operation or transition, not necessarily the current live state when received.
+
+See [Limitations](docs/LIMITATIONS.md) for details and workarounds.
+
+## Roadmap
+
+| Version | Planned focus |
+|---|---|
+| v0.2.0 | Gameplay API |
+| v0.3.0 | Advanced Crowd Behavior — steering, individual separation settings, zones and debugging |
+| v0.4.0 | Terrain & Vertical Movement — height sampling, slopes and vertical state |
+| v0.5.0 | Large World & Navigation — pathfinding, flow fields, spatial indexing and streaming |
+
+The roadmap is provisional, without guaranteed dates. Optional future combat and animation extensions may provide ready-made gameplay systems.
+
+## Building from source
+
+Install Rust and Cargo, then run from the repository root:
 
 ```sh
 cd addons/aleksandrovskoye_crowd/rust
 cargo build --release
 ```
 
-Copy the resulting dynamic library from `target/release/` into the add-on's `bin/` directory. The packaged filenames are `rust_crowd_manager.dll`, `rust_crowd_manager.so`, and `rust_crowd_manager.dylib`. Cargo normally prefixes Unix library outputs with `lib`; rename those files to match the `.gdextension` configuration. GitHub Actions handles this for packaged builds.
+Copy the resulting dynamic library from `target/release/` to the add-on's `bin/` directory. The intended packaged names are `rust_crowd_manager.dll`, `rust_crowd_manager.so` and `rust_crowd_manager.dylib`. Cargo normally adds a `lib` prefix on Unix platforms. Ensure the actual filenames match the `.gdextension` descriptor. GitHub Actions handles staging for packaged builds.
 
-## Project Status & Support
+## Project status and support
 
-This is a **hobby open-source project** created for fun and experimentation. It is provided *"as-is"* without guaranteed schedules for updates or active support. 
-Feel free to use it in your games, fork it, or open a Pull Request if you'd like to add new features!
+This is a hobby open-source project, provided as-is without guaranteed update schedules or active support. Contributions, bug reports and feedback are welcome through [GitHub Issues](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/issues) and [Discussions](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/discussions).
 
-If this plugin saved you time or helped with your project, you can support my work here: **[Support on Lava.top](https://app.lava.top/aleksandrovskoye?tabId=donate)** ☕
-
+If the project saved you time, you can optionally [support development on Lava.top](https://app.lava.top/aleksandrovskoye?tabId=donate). 
+Donations are not required to use the core, but every contribution is greatly appreciated and provides strong motivation to keep the project alive, continue development, and improve it over time.
 
 ## License
 
-The Rust Crowd Manager code is released under the [MIT License](LICENSE).
+The extension code is released under the [MIT License](LICENSE).
 
-The zombie model used in the demo is provided by [Kenney](https://kenney.nl/) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). Its license is separate from the plugin code license.
-
-## Changelog
-
-See [CHANGELOG.md](CHANGELOG.md) for release changes.
+The zombie model used in the demo is provided by [Kenney](https://kenney.nl/) under [CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/), separately from the code license.

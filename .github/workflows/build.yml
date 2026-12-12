@@ -17,7 +17,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Windows x86_64
         working-directory: addons/aleksandrovskoye_crowd/rust
-        run: cargo build --release
+        run: cargo build --locked --release
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -32,7 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build Linux x86_64
         working-directory: addons/aleksandrovskoye_crowd/rust
-        run: cargo build --release
+        run: cargo build --locked --release
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -50,8 +50,8 @@ jobs:
       - name: Build macOS Universal
         working-directory: addons/aleksandrovskoye_crowd/rust
         run: |
-          cargo build --release --target aarch64-apple-darwin
-          cargo build --release --target x86_64-apple-darwin
+          cargo build --locked --release --target aarch64-apple-darwin
+          cargo build --locked --release --target x86_64-apple-darwin
           lipo -create -output rust_crowd_manager.dylib \
             target/aarch64-apple-darwin/release/librust_crowd_manager.dylib \
             target/x86_64-apple-darwin/release/librust_crowd_manager.dylib
@@ -85,7 +85,8 @@ jobs:
           cp -a addons package/
           rm -rf package/addons/aleksandrovskoye_crowd/rust
           find package -type f -name '*.zip' -delete
-          cp LICENSE README.md package/addons/aleksandrovskoye_crowd/
+          cp LICENSE README.md CHANGELOG.md package/addons/aleksandrovskoye_crowd/
+          cp -a docs package/addons/aleksandrovskoye_crowd/
       - name: Upload package artifact
         uses: actions/upload-artifact@v4
         with:

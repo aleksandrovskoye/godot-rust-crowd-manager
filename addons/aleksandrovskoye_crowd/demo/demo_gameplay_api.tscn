@@ -1,0 +1,329 @@
+[gd_scene format=3 uid="uid://ba6mjw2x01wt1"]
+
+[ext_resource type="ArrayMesh" uid="uid://os6vl0an2g0n" path="res://addons/aleksandrovskoye_crowd/demo/character-zombie_demo_gameplay.tres" id="1_chqtp"]
+[ext_resource type="Script" uid="uid://yxq60vx5dtas" path="res://addons/aleksandrovskoye_crowd/demo/demo_player.gd" id="2_avskg"]
+[ext_resource type="Script" uid="uid://tdk6y67l8nj3" path="res://addons/aleksandrovskoye_crowd/demo/demo_spawner.gd" id="2_chqtp"]
+[ext_resource type="Shader" uid="uid://bo7qwonjqfpsy" path="res://addons/aleksandrovskoye_crowd/demo/crowd_floor_shadow.gdshader" id="4_c2gck"]
+[ext_resource type="Script" uid="uid://13f7l7w2bgo6" path="res://addons/aleksandrovskoye_crowd/demo/demo_gameplay_controller.gd" id="5_chqtp"]
+[ext_resource type="Script" uid="uid://b4e5j5w6efhoj" path="res://addons/aleksandrovskoye_crowd/demo/demo_gameplay_hud.gd" id="6_chqtp"]
+[ext_resource type="Script" uid="uid://c7j3g5uj8tay7" path="res://addons/aleksandrovskoye_crowd/demo/demo_events_hud.gd" id="7_c2gck"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_a202f"]
+mesh = ExtResource("1_chqtp")
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_1n5va"]
+
+[sub_resource type="CapsuleMesh" id="CapsuleMesh_1n5va"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_qvawd"]
+render_priority = 0
+shader = ExtResource("4_c2gck")
+shader_parameter/shadow_area_size = 160.0
+shader_parameter/shadow_center = Vector3(0, 0, 0)
+shader_parameter/floor_color = Color(0.36, 0.38, 0.42, 1)
+shader_parameter/shadow_strength = 0.50000002375
+shader_parameter/shadow_offset_world = Vector2(1, 1)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_r3fl7"]
+albedo_color = Color(0.101960786, 0.11372549, 0.14117648, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_1n5va"]
+material = SubResource("StandardMaterial3D_r3fl7")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_avskg"]
+albedo_color = Color(0.13333334, 0.77254903, 0.36862746, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_1n5va"]
+material = SubResource("StandardMaterial3D_avskg")
+top_radius = 4.0
+bottom_radius = 4.0
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ws5ts"]
+albedo_color = Color(0.91764706, 0.7019608, 0.03137255, 1)
+emission_enabled = true
+emission = Color(0.91764706, 0.7019608, 0.03137255, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_avskg"]
+material = SubResource("StandardMaterial3D_ws5ts")
+top_radius = 4.0
+bottom_radius = 4.0
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_1n5va"]
+albedo_color = Color(0.9372549, 0.26666668, 0.26666668, 1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_chqtp"]
+material = SubResource("StandardMaterial3D_1n5va")
+top_radius = 4.0
+bottom_radius = 4.0
+height = 0.1
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_chqtp"]
+albedo_color = Color(0.13333334, 0.77254903, 0.36862746, 1)
+emission_enabled = true
+emission = Color(0.13333334, 0.77254903, 0.36862746, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_1n5va"]
+material = SubResource("StandardMaterial3D_chqtp")
+inner_radius = 3.5
+outer_radius = 4.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_c2gck"]
+albedo_color = Color(0.91764706, 0.7019608, 0.03137255, 1)
+emission_enabled = true
+emission = Color(0.91764706, 0.7019608, 0.03137255, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_ws5ts"]
+material = SubResource("StandardMaterial3D_c2gck")
+inner_radius = 3.5
+outer_radius = 4.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_pkuri"]
+albedo_color = Color(0.9372549, 0.26666668, 0.26666668, 1)
+emission_enabled = true
+emission = Color(0.9372549, 0.26666668, 0.26666668, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_pkuri"]
+material = SubResource("StandardMaterial3D_pkuri")
+inner_radius = 3.5
+outer_radius = 4.0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a0tk4"]
+albedo_color = Color(0.2784314, 0.33333334, 0.4117647, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_a202f"]
+material = SubResource("StandardMaterial3D_a0tk4")
+size = Vector3(15.801636, 4.211426, 3.0019455)
+
+[sub_resource type="BoxMesh" id="BoxMesh_a0tk4"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_noarx"]
+
+[sub_resource type="BoxMesh" id="BoxMesh_1n5va"]
+size = Vector3(18.249207, 1, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_ws5ts"]
+size = Vector3(2.5597916, 1, 1)
+
+[sub_resource type="Environment" id="Environment_1n5va"]
+background_mode = 1
+background_color = Color(0.050980393, 0.06666667, 0.09019608, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.6052743, 0.6052744, 0.6052742, 1)
+
+[node name="DemoGameplayAPI" type="Node3D" unique_id=897984458]
+
+[node name="RustCrowdManager" type="RustCrowdManager" parent="." unique_id=1413186582 node_paths=PackedStringArray("target_node")]
+count = 0
+initial_capacity = 5000
+max_agents = 5000
+separation_force = 7.0
+target_node = NodePath("../Player")
+enable_profiling = true
+enable_agent_colors = true
+cast_shadow = 0
+multimesh = SubResource("MultiMesh_a202f")
+
+[node name="Player" type="CharacterBody3D" parent="." unique_id=320704023]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.01953125, 0, 30.60508)
+script = ExtResource("2_avskg")
+move_speed = 20.0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Player" unique_id=353248393]
+shape = SubResource("BoxShape3D_1n5va")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Player" unique_id=912808337]
+transform = Transform3D(3, 0, 0, 0, 3, 0, 0, 0, 3, 0, 2.4405031, 0)
+mesh = SubResource("CapsuleMesh_1n5va")
+
+[node name="Floor" type="MeshInstance3D" parent="." unique_id=1758698183]
+transform = Transform3D(125, 0, 0, 0, 80, 0, 0, 0, 55, 0, 0, -4.3701196)
+material_override = SubResource("ShaderMaterial_qvawd")
+mesh = SubResource("PlaneMesh_1n5va")
+
+[node name="Spawners" type="Node3D" parent="." unique_id=59628208]
+
+[node name="SpawnerSlow" type="Marker3D" parent="Spawners" unique_id=1636375342 node_paths=PackedStringArray("crowd", "individual_target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, 0)
+script = ExtResource("2_chqtp")
+crowd = NodePath("../../RustCrowdManager")
+agent_speed = 2.0
+individual_target = NodePath("../../Targets/TargetSlow")
+agent_color = Color(0.13333334, 0.77254903, 0.36862746, 1)
+agent_scale = 0.65
+
+[node name="SpawnPlatform" type="MeshInstance3D" parent="Spawners/SpawnerSlow" unique_id=917842839]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+mesh = SubResource("CylinderMesh_1n5va")
+
+[node name="Label3D" type="Label3D" parent="Spawners/SpawnerSlow" unique_id=449650427]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+pixel_size = 0.02
+billboard = 1
+no_depth_test = true
+modulate = Color(0.13333334, 0.77254903, 0.36862746, 1)
+text = "SLOW — 2 m/s"
+font_size = 64
+outline_size = 8
+
+[node name="SpawnerNormal" type="Marker3D" parent="Spawners" unique_id=778098166 node_paths=PackedStringArray("crowd", "individual_target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -40)
+script = ExtResource("2_chqtp")
+crowd = NodePath("../../RustCrowdManager")
+individual_target = NodePath("../../Targets/TargetNormal")
+agent_color = Color(0.91764706, 0.7019608, 0.03137255, 1)
+
+[node name="SpawnPlatform" type="MeshInstance3D" parent="Spawners/SpawnerNormal" unique_id=690531048]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+mesh = SubResource("CylinderMesh_avskg")
+
+[node name="Label3D" type="Label3D" parent="Spawners/SpawnerNormal" unique_id=1647904792]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+pixel_size = 0.02
+billboard = 1
+no_depth_test = true
+modulate = Color(0.91764706, 0.7019608, 0.03137255, 1)
+text = "NORMAL — 6 m/s"
+font_size = 64
+outline_size = 8
+
+[node name="SpawnerFast" type="Marker3D" parent="Spawners" unique_id=1320256947 node_paths=PackedStringArray("crowd", "individual_target")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 0)
+script = ExtResource("2_chqtp")
+crowd = NodePath("../../RustCrowdManager")
+agent_speed = 10.0
+individual_target = NodePath("../../Targets/TargetFast")
+agent_color = Color(0.9372549, 0.26666668, 0.26666668, 1)
+agent_scale = 1.5
+
+[node name="SpawnPlatform" type="MeshInstance3D" parent="Spawners/SpawnerFast" unique_id=1115917344]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+cast_shadow = 0
+mesh = SubResource("CylinderMesh_chqtp")
+
+[node name="Label3D" type="Label3D" parent="Spawners/SpawnerFast" unique_id=416844811]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 4, 0)
+pixel_size = 0.02
+billboard = 1
+no_depth_test = true
+modulate = Color(0.9372549, 0.26666668, 0.26666668, 1)
+text = "FAST — 10 m/s"
+font_size = 64
+outline_size = 8
+
+[node name="Targets" type="Node3D" parent="." unique_id=1721554210]
+
+[node name="TargetSlow" type="Marker3D" parent="Targets" unique_id=2042142964]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -40, 0, 30)
+
+[node name="FinishSlowPlatform" type="MeshInstance3D" parent="Targets/TargetSlow" unique_id=1373330525]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+cast_shadow = 0
+mesh = SubResource("TorusMesh_1n5va")
+
+[node name="Label3D" type="Label3D" parent="Targets/TargetSlow" unique_id=1043983845]
+
+[node name="TargetNormal" type="Marker3D" parent="Targets" unique_id=1471201857]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 40)
+
+[node name="FinishNormalPlatform" type="MeshInstance3D" parent="Targets/TargetNormal" unique_id=909054713]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+cast_shadow = 0
+mesh = SubResource("TorusMesh_ws5ts")
+
+[node name="Label3D" type="Label3D" parent="Targets/TargetNormal" unique_id=1890471855]
+
+[node name="TargetFast" type="Marker3D" parent="Targets" unique_id=1669386774]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 40, 0, 30)
+
+[node name="FinishFastPlatform" type="MeshInstance3D" parent="Targets/TargetFast" unique_id=1135692355]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+cast_shadow = 0
+mesh = SubResource("TorusMesh_pkuri")
+
+[node name="Label3D" type="Label3D" parent="Targets/TargetFast" unique_id=831552083]
+
+[node name="GameplayController" type="Node" parent="." unique_id=1135381318 node_paths=PackedStringArray("crowd", "spawner_slow", "spawner_normal", "spawner_fast")]
+script = ExtResource("5_chqtp")
+crowd = NodePath("../RustCrowdManager")
+spawner_slow = NodePath("../Spawners/SpawnerSlow")
+spawner_normal = NodePath("../Spawners/SpawnerNormal")
+spawner_fast = NodePath("../Spawners/SpawnerFast")
+
+[node name="FPSLabel" type="RichTextLabel" parent="." unique_id=1383213477 node_paths=PackedStringArray("crowd", "floor_mesh", "spawner_slow", "spawner_normal", "spawner_fast")]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 570.0
+offset_bottom = 65.0
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/normal_font_size = 22
+theme_override_font_sizes/bold_font_size = 22
+script = ExtResource("6_chqtp")
+crowd = NodePath("../RustCrowdManager")
+floor_mesh = NodePath("../Floor")
+spawner_slow = NodePath("../Spawners/SpawnerSlow")
+spawner_normal = NodePath("../Spawners/SpawnerNormal")
+spawner_fast = NodePath("../Spawners/SpawnerFast")
+
+[node name="EventsHUD" type="RichTextLabel" parent="." unique_id=757726937 node_paths=PackedStringArray("crowd")]
+offset_right = 40.0
+offset_bottom = 40.0
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/normal_font_size = 22
+theme_override_font_sizes/bold_font_size = 22
+bbcode_enabled = true
+fit_content = true
+scroll_active = false
+script = ExtResource("7_c2gck")
+crowd = NodePath("../RustCrowdManager")
+
+[node name="Camera3D" type="Camera3D" parent="." unique_id=920937673]
+transform = Transform3D(1, 0, 0, 0, 0.70679396, 0.70741946, 0, -0.70741946, 0.70679396, -0.7175522, 65.70425, 71.534424)
+fov = 50.0
+far = 250.0
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="." unique_id=643219050]
+transform = Transform3D(-0.73706806, 0.49562782, -0.45943832, 0.13414761, 0.77359426, 0.6193193, 0.6623708, 0.3948479, -0.63667893, 16.87333, 8.65826, 23.055714)
+shadow_enabled = true
+shadow_opacity = 0.65
+shadow_blur = 1.5
+directional_shadow_fade_start = 0.9
+directional_shadow_max_distance = 150.0
+
+[node name="ObstacleBox1" type="MeshInstance3D" parent="." unique_id=1480832678 groups=["crowd_obstacle"]]
+transform = Transform3D(0.9925536, 0, 0.6090379, 0, 1, 0, -0.121807575, 0, 4.962768, -55.205856, 3.3102882, 0.9570173)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="ObstacleBox2" type="MeshInstance3D" parent="." unique_id=1344378272 groups=["crowd_obstacle"]]
+transform = Transform3D(-0.3241756, 0, 4.7299848, 0, 1, 0, -0.9459969, 0, -1.6208781, -1.8889651, 2.0545814, -55.059242)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="ObstacleBox3" type="MeshInstance3D" parent="." unique_id=1784357063 groups=["crowd_obstacle"]]
+transform = Transform3D(0.6240955, 0, 3.9067402, 0, 1, 0, -0.78134805, 0, 3.1204774, 61.10111, 1.2217872, 0.013212204)
+mesh = SubResource("BoxMesh_a202f")
+
+[node name="WallWestern" type="MeshInstance3D" parent="." unique_id=1212591627 groups=["crowd_obstacle"]]
+transform = Transform3D(-61.13196, 0, 0.8996281, 0, 50, 0, -125.94794, 0, -0.43665686, -77.653244, -0.35125732, -5.552046)
+visible = false
+mesh = SubResource("BoxMesh_a0tk4")
+
+[node name="WallEast" type="MeshInstance3D" parent="." unique_id=752383216 groups=["crowd_obstacle"]]
+transform = Transform3D(63.558674, 0, 0.8910065, 0, 50, 0, -124.74091, 0, 0.45399052, 77.9984, -0.35125732, -5.0487785)
+visible = false
+mesh = SubResource("BoxMesh_noarx")
+
+[node name="WallSouth" type="MeshInstance3D" parent="." unique_id=600695449 groups=["crowd_obstacle"]]
+transform = Transform3D(10, 0, 0, 0, 20, 0, 0, 0, 1, -1, 0, 47.91105)
+visible = false
+mesh = SubResource("BoxMesh_1n5va")
+
+[node name="WallNorth" type="MeshInstance3D" parent="." unique_id=1800836475 groups=["crowd_obstacle"]]
+transform = Transform3D(100, 0, 0, 0, 10, 0, 0, 0, 5, 0.77171326, 0, -62.371006)
+visible = false
+mesh = SubResource("BoxMesh_ws5ts")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1826440207]
+environment = SubResource("Environment_1n5va")
