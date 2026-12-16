@@ -30,6 +30,7 @@ var rate_elapsed: float = 0.0
 
 
 func _ready() -> void:
+	add_to_group("rcm_unit_management_hud")
 	set_anchors_preset(Control.PRESET_TOP_RIGHT)
 
 	offset_left = -320.0

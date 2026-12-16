@@ -6,6 +6,8 @@ extends Node
 @export var spawner_normal: Marker3D
 @export var spawner_fast: Marker3D
 
+var hud_visible := true
+
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey:
@@ -29,6 +31,15 @@ func _input(event: InputEvent) -> void:
 
 		KEY_C:
 			clear_crowd()
+
+		KEY_F2:
+			toggle_hud()
+			get_viewport().set_input_as_handled()
+
+
+func toggle_hud() -> void:
+	hud_visible = not hud_visible
+	get_tree().call_group("rcm_unit_management_hud", "show" if hud_visible else "hide")
 
 
 func toggle_spawner(spawner: Marker3D) -> void:
