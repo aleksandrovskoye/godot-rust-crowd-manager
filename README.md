@@ -17,22 +17,21 @@
     <a href="https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases">Download</a> ·
     <a href="https://store.godotengine.org/asset/aleksandrovskoye/rust-crowd-manager/">Asset Store</a> ·
     <a href="https://godotengine.org/asset-library/asset/5651">Asset Library</a> ·
-    <a href="docs/GETTING_STARTED.md">Documentation</a>
+    <a href="#documentation">Documentation</a>
   </strong>
 </p>
 
 <p align="center">
-  <img src=".github/assets/0.2/infoblock.jpg" width="45%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
+  <img src=".github/assets/0.2/infoblock.jpg" width="55%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
 </p>
 
 ## See it in action
 
-<p align="center">
-  <img src=".github/assets/0.2/worktest1.gif" width="49%" alt="Crowd simulation">
-  <img src=".github/assets/0.2/worktest2.gif" width="49%" alt="Individual agent control">
-</p>
+| Playground Scene | Unit Management Scene |
+| :---: | :---: |
+| <img src=".github/assets/0.2/worktest1.gif" width="100%" alt="Playground Demo"> | <img src=".github/assets/0.2/worktest2.gif" width="100%" alt="Unit Management Demo"> |
 
-## What you can build
+## Core Features
 
 - **Unit management:** stable IDs, runtime spawning and removal, population limits, individual and batch control.
 - **Movement:** shared or individual targets, local separation, dynamic obstacles, pause/resume and impulses.
@@ -40,20 +39,31 @@
 - **Visual customization:** per-agent colors, scale, facing, procedural animation and custom shader data.
 - **Native performance:** parallel simulation, bulk rendering updates and a built-in CPU profiler.
 
-## Ready to use
+## Quick Start
 
-<p align="center">
-  <img src=".github/assets/0.2/inspector.png" width="49%" alt="Inspector settings">
-  <img src=".github/assets/0.2/documentation.png" width="49%" alt="Built-in API documentation">
-</p>
+No Rust programming is required.
+
+### 1. Installation
 
 1. Download the [latest packaged release](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases/latest).
 2. Copy `addons/aleksandrovskoye_crowd` into your Godot project's `addons/` folder.
-3. Reload the project and add a `RustCrowdManager` node to a 3D scene.
+3. Reload the project.
 
-The default settings are ready to use. Add a floor, camera and light, then run the scene. The manager creates a fallback capsule mesh if no MultiMesh is assigned.
+### 2. First scene
 
-No Rust programming is required.
+1. Create a 3D scene with a floor, camera and light.
+2. Add a `RustCrowdManager` node.
+3. Run the scene.
+
+The default settings are ready to use. No additional configuration is required. If no MultiMesh is assigned, the manager creates a fallback capsule mesh automatically.
+
+### Optional: GDScript Integration
+
+Each agent can be controlled independently through its unique ID.
+
+The following example spawns an agent at a specific position, sets its individual movement speed and assigns a custom destination.
+
+Attach the script to the parent node of `RustCrowdManager`.
 
 ```gdscript
 @onready var crowd = $RustCrowdManager
@@ -65,9 +75,22 @@ func _ready() -> void:
         crowd.set_agent_target(id, Vector3(20, 0, 20))
 ```
 
-### Included demos
+**Learn more:** [Gameplay Examples](docs/EXAMPLES.md) · [API Reference](docs/API_REFERENCE.md)
 
-Open a demo scene in Godot and press **F6**. Press **F2** to toggle the HUD.
+### Editor integration
+
+Configure simulation settings directly in the Inspector. Press **F1** and search for `RustCrowdManager` to access the built-in API documentation.
+
+<p align="center">
+  <img src=".github/assets/0.2/inspector.png" width="49%" alt="Inspector settings">
+  <img src=".github/assets/0.2/documentation.png" width="49%" alt="Built-in API documentation">
+</p>
+
+### Demo Scenes
+
+Open a demo scene in Godot and press **F6** to run it directly, or set it as the project's main scene and press **F5**.
+
+Press **F2** to toggle the HUD.
 
 | Demo | Explore |
 | --- | --- |
@@ -102,17 +125,17 @@ See the [Performance Guide](docs/PERFORMANCE.md) for detailed benchmarks.
 
 RCM simulates agents on the XZ plane and provides a flexible API for custom gameplay systems. Global pathfinding, per-agent physics bodies, health and combat rules are not built in.
 
-**Target platforms:** Windows x86_64, Linux x86_64 and universal macOS. Check the release assets for availability. Loading was verified on Windows with Godot 4.4.1. Linux and macOS runtime validation is separate.
+**Target platforms:** Windows x86_64, Linux x86_64 and universal macOS. Check the release assets for availability. Loading was verified on Windows with Godot 4.4. Linux and macOS runtime validation is separate.
 
-## Development and support
+## Development & Support
 
 [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/issues) · [Discussions](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/discussions) · [Support development](https://app.lava.top/aleksandrovskoye?tabId=donate)
 
-**Next milestone: 0.3.0 — Advanced Crowd Behavior**
+**Next planned milestone: 0.3.0 — Advanced Crowd Behavior**
 
 See the [development roadmap](docs/LIMITATIONS.md#10-planned-development).
 
-## License and credits
+## License & Credits
 
 Free and open-source under the [MIT License](LICENSE).
 
