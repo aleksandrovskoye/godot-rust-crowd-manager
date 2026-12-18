@@ -22,14 +22,14 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/0.2/infoblock.jpg" width="39%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
+  <img src=".github/assets/0.2/infoblock.jpg" width="45%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
 </p>
 
 ## See it in action
 
 <p align="center">
-  <img src=".github/assets/worktest1.gif" width="49%" alt="Crowd simulation">
-  <img src=".github/assets/worktest2.gif" width="49%" alt="Individual agent control">
+  <img src=".github/assets/0.2/worktest1.gif" width="49%" alt="Crowd simulation">
+  <img src=".github/assets/0.2/worktest2.gif" width="49%" alt="Individual agent control">
 </p>
 
 ## What you can build
