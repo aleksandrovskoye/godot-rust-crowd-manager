@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/0.2/infoblock.jpg" width="40%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
+  <img src=".github/assets/0.2/infoblock.jpg" width="49%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
 </p>
 
 ## See it in action
