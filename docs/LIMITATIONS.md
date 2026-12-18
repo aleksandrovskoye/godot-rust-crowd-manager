@@ -1,7 +1,5 @@
 # Rust Crowd Manager — Limitations and Design Boundaries
 
-Version: **0.2.0 — Gameplay API**
-
 Rust Crowd Manager is a data-oriented crowd simulation extension for Godot. It prioritizes large populations, low CPU overhead and programmable agent behavior over the full feature set of independent physics bodies or navigation agents. The following boundaries are intentional unless stated otherwise.
 
 ## 1. Flat-world simulation
@@ -22,7 +20,7 @@ Use external path planning and assign intermediate targets through `set_agent_ta
 ## 3. Separation and collisions
 
 - Agents are lightweight simulation records, not individual `CharacterBody3D`, `RigidBody3D` or `Area3D` nodes. There are no per-agent Godot physics contacts, collision layers or body signals.
-- Separation is approximate and does not guarantee a non-overlapping crowd. Exactly coincident or extremely close agents may not separate through the neighbor force alone. Spawn agents with spatial variation rather than stacking them at one point.
+- Separation is approximate and does not guarantee a non-overlapping crowd. Exactly coincident or extremely close agents may not separate through the neighbor force alone. Spawn agents with spatial variation rather than stacking them at one point. Shared-target clearance and separation settings can produce visible rings or gaps in dense crowds; compact, evenly spaced formations are not guaranteed.
 - Obstacle handling is discrete, not continuous collision detection (CCD). Large impulses, fast motion, thin obstacles or long physics steps can allow tunneling. Sequential corrections against overlapping obstacles can also leave residual penetration.
 - Cylinders contribute local repulsion and positional correction; boxes use positional correction. Neither provides global avoidance routing.
 - Paused agents remain visible and participate as neighbors, but skip their own movement and collision correction. Moving an obstacle onto a paused agent does not automatically displace it until simulation resumes.
@@ -75,7 +73,7 @@ A manager renders its population through one MultiMesh resource and its shared m
 - Do not independently resize, reorder or overwrite the manager's MultiMesh during simulation. Use separate resources for independent managers.
 - MultiMesh visibility is coarse-grained; there is no built-in per-agent frustum culling, distance LOD or streaming system. Large allocated buffers can increase upload costs even when fewer agents are visible.
 
-The crowd shadow texture is an approximate density representation over a finite square region, not a replacement for physically accurate per-agent shadows. Configure the receiving shader and shadow area for the scene.
+The experimental crowd shadow is disabled by default. It is an approximate density texture over a finite square region, not a replacement for physically accurate per-agent shadows. The demo scenes use standard Godot shadows. When opting into the experimental feature, configure the receiving shader and shadow area for the scene; visible artifacts and uneven shadow intensity may occur.
 
 ## 8. Threading, signals and profiling
 
@@ -87,19 +85,19 @@ Profiler values are CPU measurements of selected Rust physics stages, averaged o
 
 ## 9. Compatibility and validation scope
 
-The extension requires a compatible Godot build and native GDExtension binary for the target operating system and architecture. The final development tests were performed on Windows; Linux and macOS release builds and runtime compatibility must be verified separately. A declared minimum Godot version is not evidence that every intervening version has been runtime-tested.
+The minimum supported Godot version is **4.4**. Godot 4.2 and 4.3 are not supported. The v0.2.1 extension targets the Godot 4.4 API and includes built-in class documentation accessible through F1. Extension loading was verified on Windows with Godot 4.4; previous development testing used Godot 4.7.2. Use a matching native GDExtension binary for the target operating system and architecture. Linux and macOS runtime compatibility and all subsequent Godot versions must be verified separately. A declared minimum Godot version is not evidence that every intervening version has been runtime-tested.
 
-The final Windows test suite passed 84 checks across regression, combined stress and performance tests. These results cover the tested scenarios, not every possible API sequence, platform or scene. No formal proof of memory-leak freedom, deterministic replay or network synchronization is provided. Benchmark FPS and timings depend on hardware, density, rendering configuration and application workload.
+The v0.2.0 Windows test suite passed 84 checks across regression, combined stress and performance tests. These historical results cover the tested scenarios, not every possible API sequence, platform or scene, and are not new test results for v0.2.1. No formal proof of memory-leak freedom, deterministic replay or network synchronization is provided. Benchmark FPS and timings depend on hardware, density, rendering configuration and application workload.
 
 The extension does not change global rendering settings for the host project. Any project-level optimization (including Depth Prepass or VSync changes) is the developer's decision and should be tested for visual and performance trade-offs.
 
 ## 10. Planned development
 
-The following roadmap is provisional, not a release commitment. These capabilities are not included in v0.2.0.
+The following roadmap is provisional, not a release commitment. These planned capabilities are not included in v0.2.1.
 
 | Planned version | Direction |
 |---|---|
-| v0.3.0 | Advanced Crowd Behavior: additional steering, individual separation settings, zones and debugging tools. |
+| v0.3.0 | Advanced Crowd Behavior: additional steering, individual separation settings, zones, debugging tools, and improved Inspector organization and presets. |
 | v0.4.0 | Terrain & Vertical Movement: terrain height sampling, slopes, vertical motion and grounded state. |
 | v0.5.0 | Large World & Navigation: pathfinding, flow fields, navigation integration, spatial indexing and streaming research. |
 

@@ -21,12 +21,17 @@ assignees: ''
 - Rust Crowd Manager version or commit:
 - Godot version:
 - OS and architecture:
+
+## Performance and rendering details (if relevant)
+
 - CPU:
 - GPU and driver:
 - Renderer:
 - Agent count:
 - Simulation threads:
-- Crowd shadows / Depth Prepass:
+- Standard Godot shadows:
+- Experimental Crowd Shadow enabled/disabled:
+- Depth Prepass enabled/disabled:
 - Resolution (if performance-related):
 
 ## Logs, screenshots or minimal reproduction project

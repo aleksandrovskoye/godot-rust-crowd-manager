@@ -2,13 +2,13 @@
 
 ![Rust Crowd Manager](.github/assets/screenshot-logo.jpg)
 
-**v0.2.0 — Gameplay API Update** · MIT License · Free and Open Source
+**v0.2.1 — Compatibility and Documentation Update** · MIT License · Free and Open Source
 
 A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust using gdext, Rayon and MultiMeshInstance3D.
 
 Designed to efficiently simulate, render and manage large populations of agents without the overhead of individual scene nodes or physics bodies. Provides an extensive Gameplay API for building custom behaviors, interactions and gameplay systems.
 
-Control your crowds directly from GDScript. No Rust programming is required to use the packaged extension.
+Control crowds and individual agents directly from GDScript. No Rust programming is required to use the packaged extension. Built-in class documentation is available in the Godot editor.
 
 [Download releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases) · [Godot Asset Library](https://godotengine.org/asset-library/asset/5651) · [Godot Asset Store](https://store.godotengine.org/asset/aleksandrovskoye/rust-crowd-manager/) · [Documentation](docs/GETTING_STARTED.md)
 
@@ -22,7 +22,17 @@ Control your crowds directly from GDScript. No Rust programming is required to u
   <img src=".github/assets/worktest2.gif" alt="Crowd simulation demonstration" width="100%">
 </p>
 
-## What's new in v0.2.0?
+## What's new in v0.2.1?
+
+- **Godot 4.4 support:** the extension now targets the Godot 4.4 API.
+- **Built-in API documentation:** access property, method and signal descriptions for `RustCrowdManager` directly in the editor through F1. Thanks to @DarkMessiah for the documentation contribution.
+- **Updated demo scenes:** Playground and Unit Management, with reorganized resources and updated layouts and settings.
+- **HUD toggle:** press F2 to hide or show the demo HUD.
+- **Standard Godot shadows:** the experimental shared crowd shadow feature is disabled by default and remains available as an opt-in option.
+
+See the [Changelog](CHANGELOG.md) for all changes.
+
+## Gameplay API
 
 The Gameplay API expands the original crowd simulation into a programmable foundation for your own gameplay systems: **120 public methods, 8 signals and 17 Inspector properties**.
 
@@ -44,7 +54,7 @@ Build your own combat, health, targeting and animation systems using the public 
 - Shared or individual targets, local steering and obstacle correction.
 - Bulk RenderingServer uploads, including managed instance colors and custom data.
 - Automatic or manually configured simulation worker counts.
-- Optional shared crowd shadow texture and built-in CPU profiler.
+- Optional shared crowd shadow texture (disabled by default) and built-in CPU profiler.
 - Scene obstacle discovery using the `crowd_obstacle` group.
 
 ## Performance
@@ -60,7 +70,7 @@ Final v0.2.0 development measurements with **35,000 agents** on a Ryzen 5 5600, 
 
 These simulation benchmarks used a camera-free test scene. The visual configuration added approximately 2.88% to the baseline Rust processing time. The combined obstacle scenario includes separately measured GDScript obstacle update calls, not the entire engine frame.
 
-### Rendered arena demo
+### Rendered arena demo (historical benchmarks)
 
 **Test hardware:** AMD Ryzen 5 5600, NVIDIA GeForce RTX 4070 Ti (12 GB), 16 GB RAM.
 
@@ -73,22 +83,22 @@ These simulation benchmarks used a camera-free test scene. The visual configurat
 
 These results represent observed performance snapshots rather than controlled A/B benchmark averages or guaranteed FPS.
 
-Final validation included 84 automated checks and a combined stress test that created 535,000 agents across 100 replacement cycles with 35,000 active agents. See the [Performance Guide](docs/PERFORMANCE.md) for methodology, historical thread scaling, batch timings, spatial queries and optimization advice.
+v0.2.0 validation included 84 automated checks and a combined stress test that created 535,000 agents across 100 replacement cycles with 35,000 active agents. See the [Performance Guide](docs/PERFORMANCE.md) for methodology, historical thread scaling, batch timings, spatial queries and optimization advice.
 
 **Rendering tip:** disabling Depth Prepass in Project Settings → Rendering → Driver improved performance in the benchmark scene. This is optional and may affect other scenes differently. The extension never changes this project-wide setting automatically.
 
 ## Installation
 
 **Requirements:**
-- Minimum Godot version: 4.7
-- Tested with Godot 4.7.2.
+- Minimum Godot version: 4.4
+- Godot 4.4.1 extension loading verified on Windows; previous development testing used Godot 4.7.2.
 
 1. Download the packaged ZIP from [GitHub Releases](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/releases).
 2. Copy `addons/aleksandrovskoye_crowd` into your project's `addons/` directory.
 3. Reload the project using **Project → Reload Current Project**.
 4. Add a `RustCrowdManager` node to a 3D scene.
 
-The extension inherits from `MultiMeshInstance3D`. Use a native binary matching your operating system and architecture. The build targets are Windows x86_64, Linux x86_64 and universal macOS (Intel and Apple Silicon); consult the release assets for actual availability. Final runtime validation was performed on Windows; other platforms and older Godot versions are not yet runtime-verified for this release. The descriptor's minimum version is not a guarantee of compatibility.
+The extension inherits from `MultiMeshInstance3D`. Use a native binary matching your operating system and architecture. The build targets are Windows x86_64, Linux x86_64 and universal macOS (Intel and Apple Silicon); consult the release assets for actual availability. Windows is the primary tested platform. Linux and macOS runtime compatibility and every Godot version above the minimum have not been independently verified for this release. Godot 4.2 and 4.3 are not supported. The descriptor's minimum version is not a guarantee of compatibility.
 
 ## Quick start
 
@@ -147,13 +157,13 @@ Runtime obstacles survive scene rescans. Box dimensions are full sizes and yaw i
 
 ## Included demos
 
-Open a scene and press **F6**.
+Open the corresponding scene under `res://addons/aleksandrovskoye_crowd/demo/` and press **F6**.
 
-### Arena
+### Playground
 
-`res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn`
+`res://addons/aleksandrovskoye_crowd/demo/playground/playground.tscn`
 
-Large crowd pursuit, separation, obstacles, procedural animation, shadows, combat and profiling.
+Large crowd pursuit, separation, obstacles, procedural animation, standard Godot shadows, combat and profiling.
 
 | Control | Action |
 |---|---|
@@ -161,10 +171,11 @@ Large crowd pursuit, separation, obstacles, procedural animation, shadows, comba
 | Left mouse button | Melee attack |
 | Right mouse button | Explosion |
 | R | Respawn crowd |
+| F2 | Toggle HUD |
 
-### Gameplay API
+### Unit Management
 
-`res://addons/aleksandrovskoye_crowd/demo/demo_gameplay_api.tscn`
+`res://addons/aleksandrovskoye_crowd/demo/unit_management/unit_management.tscn`
 
 Three runtime spawners with different speeds, colors, scales and individual destinations. Includes a live population and event HUD.
 
@@ -176,8 +187,11 @@ Three runtime spawners with different speeds, colors, scales and individual dest
 | C | Clear agents |
 | WASD / Arrow keys | Move player |
 | Left / right mouse button | Melee / explosion |
+| F2 | Toggle HUD |
 
 ## Documentation
+
+The full `RustCrowdManager` class reference is integrated into the Godot editor. Press **F1** and search for `RustCrowdManager` to inspect its properties, signals and methods without leaving your project.
 
 | Guide | Description |
 |---|---|
@@ -204,8 +218,7 @@ See [Limitations](docs/LIMITATIONS.md) for details and workarounds.
 
 | Version | Planned focus |
 |---|---|
-| v0.2.0 | Gameplay API |
-| v0.3.0 | Advanced Crowd Behavior — steering, individual separation settings, zones and debugging |
+| v0.3.0 | Advanced Crowd Behavior — improved steering, individual separation settings, zones, debugging, and Inspector organization and presets |
 | v0.4.0 | Terrain & Vertical Movement — height sampling, slopes and vertical state |
 | v0.5.0 | Large World & Navigation — pathfinding, flow fields, spatial indexing and streaming |
 
@@ -217,16 +230,18 @@ Install Rust and Cargo, then run from the repository root:
 
 ```sh
 cd addons/aleksandrovskoye_crowd/rust
-cargo build --release
+cargo fmt --check
+cargo check --release --locked
+cargo build --release --locked
 ```
 
-Copy the resulting dynamic library from `target/release/` to the add-on's `bin/` directory. The intended packaged names are `rust_crowd_manager.dll`, `rust_crowd_manager.so` and `rust_crowd_manager.dylib`. Cargo normally adds a `lib` prefix on Unix platforms. Ensure the actual filenames match the `.gdextension` descriptor. GitHub Actions handles staging for packaged builds.
+Copy the resulting dynamic library from `target/release/` to the add-on's `bin/` directory. The intended packaged names are `rust_crowd_manager.dll`, `rust_crowd_manager.so` and `rust_crowd_manager.dylib`. Cargo normally adds a `lib` prefix on Unix platforms. Ensure the actual filenames match the `.gdextension` descriptor. GitHub Actions handles staging for packaged builds. Download a packaged release if you want to use prebuilt binaries without compiling Rust.
 
 ## Project status and support
 
 This is a hobby open-source project, provided as-is without guaranteed update schedules or active support. Contributions, bug reports and feedback are welcome through [GitHub Issues](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/issues) and [Discussions](https://github.com/aleksandrovskoye/godot-rust-crowd-manager/discussions).
 
-If the project saved you time, you can optionally [support development on Lava.top](https://app.lava.top/aleksandrovskoye?tabId=donate). 
+If the project saved you time, you can optionally [support development on Lava.top](https://app.lava.top/aleksandrovskoye?tabId=donate).
 Donations are not required to use the core, but every contribution is greatly appreciated and provides strong motivation to keep the project alive, continue development, and improve it over time.
 
 ## License
