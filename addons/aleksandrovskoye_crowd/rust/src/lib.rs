@@ -60,7 +60,7 @@ struct RotatedBox {
     sin_y: f32,
 }
 
-/// A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust 
+/// A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust
 /// using gdext, Rayon and [MultiMeshInstance3D].
 ///
 /// Designed to efficiently simulate, render and manage large populations of agents without the overhead of individual
@@ -76,8 +76,8 @@ struct RustCrowdManager {
     /// Minimum initial allocation; 0 uses active population. Existing larger capacity is retained.
     #[export]
     initial_capacity: i32,
-    /// Logical population limit; 0 means no user-defined limit (internal i32 maximum still applies). Use 
-	/// [method set_agent_limit] at runtime for validation.
+    /// Logical population limit; 0 means no user-defined limit (internal i32 maximum still applies). Use
+    /// [method set_agent_limit] at runtime for validation.
     #[export]
     max_agents: i32,
     /// Random spawn disk radius.
@@ -126,8 +126,8 @@ struct RustCrowdManager {
     /// Enable manager-owned [MultiMesh] custom data during [method spawn_crowd].
     #[export]
     enable_agent_custom_data: bool,
-    /// Automatic: available logical CPUs minus two, minimum one; below 1024 agents automatic mode uses one 
-	/// worker. Positive requests are capped by available CPUs.
+    /// Automatic: available logical CPUs minus two, minimum one; below 1024 agents automatic mode uses one
+    /// worker. Positive requests are capped by available CPUs.
     #[export]
     simulation_threads: i32,
     worker_pool: Option<ThreadPool>,
@@ -170,18 +170,18 @@ impl IMultiMeshInstance3D for RustCrowdManager {
     fn init(base: Base<MultiMeshInstance3D>) -> Self {
         Self {
             base,
-            count: 5000,
+            count: 500,
             initial_capacity: 0,
             max_agents: 0,
             spawn_radius: 40.0,
             move_speed: 6.0,
-            separation_radius: 1.1,
-            separation_force: 12.0,
+            separation_radius: 2.5,
+            separation_force: 80.0,
             target_position: Vector3::ZERO,
             target_node: None,
-            target_radius: 0.8,
+            target_radius: 3.0,
             dynamic_obstacles: false,
-            enable_crowd_shadow: true,
+            enable_crowd_shadow: false,
             shadow_area_size: 160.0,
             enable_profiling: false,
             profile_sum: [0.0; 6],

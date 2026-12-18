@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.2.1] — Compatibility and Documentation Update
+
+This update focuses on broader Godot compatibility, built-in API documentation, and improvements to the example scenes and release workflow.
+
+### Added
+
+- Built-in Godot class documentation for `RustCrowdManager`, including descriptions of properties, methods and signals. Open the class reference from the editor with F1.
+- An F2 shortcut in the demo scenes to toggle the HUD.
+
+### Changed
+
+- Lowered the minimum supported Godot version to 4.4 by compiling godot-rust with the `api-4-4` feature and updating the GDExtension compatibility setting.
+- Renamed the Arena and Gameplay API demos to Playground and Unit Management, respectively.
+- Reorganized demo resources and scene files, and refined obstacle layouts and demo settings.
+- Made the experimental crowd shadow feature opt-in by default. The demo scenes use standard Godot shadows.
+
+### Documentation
+
+- Enabled godot-rust's `register-docs` feature to expose integrated API documentation in the Godot editor.
+- Updated preview images to reflect the Playground and Unit Management demos, Inspector settings and built-in API documentation.
+- Thanks to DarkMessiah for contributing the built-in API documentation.
+
+### Compatibility and validation
+
+- Godot 4.4.1 loading was verified on Windows after rebuilding the extension against the Godot 4.4 API.
+- Godot 4.2 and 4.3 are not supported by this release.
+- The gameplay API introduced in 0.2.0 remains available. The experimental crowd shadow API is retained.
+- Performance measurements in historical changelog entries refer to the releases in which they were recorded.
+
 ## [0.2.0] — Gameplay API Update
 
 This update expands Rust Crowd Manager from a crowd simulation extension into a programmable foundation for custom gameplay systems. The free MIT-licensed core exposes 120 methods, 8 signals and 17 Inspector properties.

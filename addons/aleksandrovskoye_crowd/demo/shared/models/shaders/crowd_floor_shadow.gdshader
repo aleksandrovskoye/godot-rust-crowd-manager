@@ -24,7 +24,7 @@ void fragment() {
 	float bounds = smoothstep(0.0, 0.03, min(edge.x, edge.y));
 
 	float density = texture(crowd_shadow_tex, clamp(uv, 0.0, 1.0)).r;
-	float shadow = smoothstep(0.005, 0.12, density);
+	float shadow = sqrt(smoothstep(0.002, 0.12, density));
 
 	ALBEDO = floor_color * (1.0 - shadow * shadow_strength * bounds);
 	ROUGHNESS = 0.9;

@@ -1,0 +1,10 @@
+# Compiled native libraries
+/addons/aleksandrovskoye_crowd/bin/*.dll
+/addons/aleksandrovskoye_crowd/bin/*.so
+/addons/aleksandrovskoye_crowd/bin/*.dylib
+
+# Rust build artifacts
+/addons/aleksandrovskoye_crowd/rust/target/
+
+# Godot editor cache
+.godot/
