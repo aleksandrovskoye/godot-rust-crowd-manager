@@ -60,7 +60,7 @@ struct RotatedBox {
     sin_y: f32,
 }
 
-/// A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust 
+/// A high-performance, multithreaded 3D crowd simulation and management extension for Godot 4, written in Rust
 /// using gdext, Rayon and [MultiMeshInstance3D].
 ///
 /// Designed to efficiently simulate, render and manage large populations of agents without the overhead of individual
@@ -76,8 +76,8 @@ struct RustCrowdManager {
     /// Minimum initial allocation; 0 uses active population. Existing larger capacity is retained.
     #[export]
     initial_capacity: i32,
-    /// Logical population limit; 0 means no user-defined limit (internal i32 maximum still applies). Use 
-	/// [method set_agent_limit] at runtime for validation.
+    /// Logical population limit; 0 means no user-defined limit (internal i32 maximum still applies). Use
+    /// [method set_agent_limit] at runtime for validation.
     #[export]
     max_agents: i32,
     /// Random spawn disk radius.
@@ -126,8 +126,8 @@ struct RustCrowdManager {
     /// Enable manager-owned [MultiMesh] custom data during [method spawn_crowd].
     #[export]
     enable_agent_custom_data: bool,
-    /// Automatic: available logical CPUs minus two, minimum one; below 1024 agents automatic mode uses one 
-	/// worker. Positive requests are capped by available CPUs.
+    /// Automatic: available logical CPUs minus two, minimum one; below 1024 agents automatic mode uses one
+    /// worker. Positive requests are capped by available CPUs.
     #[export]
     simulation_threads: i32,
     worker_pool: Option<ThreadPool>,

@@ -1,7 +1,5 @@
 # Rust Crowd Manager — Getting Started
 
-**Version 0.2.0 — Gameplay API**
-
 Create and control thousands of agents in Godot 4 using a single `RustCrowdManager` node. No individual agent scenes, physics bodies or Rust programming are required to use the packaged extension.
 
 ## 1. Installation
@@ -13,17 +11,21 @@ Create and control thousands of agents in Godot 4 using a single `RustCrowdManag
 
 Use a release package containing a native library for your operating system and CPU architecture. The GDExtension descriptor must reference the actual library files. A source-only archive is not a substitute for the compiled extension. Rust is only needed when building from source.
 
-The extension targets Godot 4. Check the release notes for tested engine versions and supported platforms.
+The minimum supported Godot version is **4.4**. Loading was verified on Windows with Godot 4.4; previous development testing used Godot 4.7.2. Godot 4.2 and 4.3 are not supported. Check the release notes for packaged platforms and tested engine versions.
+
+### Built-in API documentation
+
+Press **F1** in the Godot editor and search for `RustCrowdManager` to open its integrated class reference. It contains descriptions of the Inspector properties, methods and signals. See the [API Reference](API_REFERENCE.md) for additional integration details.
 
 ## 2. Try the included demos
 
 Open a demo scene and press **F6** to run it.
 
-### Demo Arena
+### Playground
 
-`res://addons/aleksandrovskoye_crowd/demo/demo_arena.tscn`
+`res://addons/aleksandrovskoye_crowd/demo/playground/playground.tscn`
 
-Demonstrates large crowds, pursuit, separation, obstacles, procedural animation, crowd shadows and the CPU profiler.
+Demonstrates large crowds, pursuit, separation, obstacles, procedural animation, combat and the CPU profiler.
 
 | Control | Action |
 |---|---|
@@ -31,10 +33,11 @@ Demonstrates large crowds, pursuit, separation, obstacles, procedural animation,
 | Left mouse button | Melee attack |
 | Right mouse button | Explosion |
 | R | Respawn crowd |
+| F2 | Toggle HUD |
 
-### Demo Gameplay API
+### Unit Management
 
-`res://addons/aleksandrovskoye_crowd/demo/demo_gameplay_api.tscn`
+`res://addons/aleksandrovskoye_crowd/demo/unit_management/unit_management.tscn`
 
 Demonstrates runtime spawning, three groups with different speeds, colors and scales, individual targets, population limits and lifecycle signals.
 
@@ -47,6 +50,7 @@ Demonstrates runtime spawning, three groups with different speeds, colors and sc
 | C | Clear agents |
 | WASD / Arrow keys | Move player |
 | Left / right mouse button | Melee / explosion |
+| F2 | Toggle HUD |
 
 ## 3. Create your first crowd
 
@@ -62,22 +66,13 @@ Main (Node3D)
 
 Keep the manager and its parent transforms at identity. Simulation takes place on the XZ plane at Y = 0. Use a PlaneMesh of approximately 100 × 100 units for the floor. Position the camera at `(0, 60, 60)`, rotate it approximately `(-45, 0, 0)` degrees and make it current. Add a directional light angled toward the floor.
 
-Select `RustCrowdManager` and configure:
+Select the `RustCrowdManager` node. No additional configuration is required for the first run — the default settings are ready to use.
 
-| Inspector property | Suggested starting value |
-|---|---:|
-| Count | 1000 |
-| Initial Capacity | 1000 |
-| Max Agents | 5000 |
-| Spawn Radius | 30 |
-| Move Speed | 6 |
-| Separation Radius | 1.1 |
-| Separation Force | 12 |
-| Target Position | (0, 0, 0) |
-| Simulation Threads | 0 (Auto) |
-| Enable Profiling | On |
+Leave the MultiMesh resource empty. The manager automatically creates a fallback capsule mesh.
 
-Leave the MultiMesh resource empty for this first test. The manager creates a fallback capsule mesh automatically. Run the scene: agents spawn in a random disk and move toward the shared target.
+Run the scene. Agents will spawn in a random area and move toward the shared target.
+
+You can adjust the Inspector properties later to match your project's requirements. Press F1 and search for `RustCrowdManager` to learn what each property does.
 
 `count` is the requested population for `spawn_crowd()`, not the live population. Use `get_active_count()` to read the current number of agents.
 
@@ -210,14 +205,14 @@ Signals are deferred and batched. They describe the operation or transition at t
 - Leave Simulation Threads at 0 initially. Automatic mode uses available logical CPUs minus two (minimum one), and uses one worker below 1024 agents.
 - Use count or nearest queries when you do not need arrays of all matching IDs. Distribute large numbers of spatial queries across physics ticks when possible.
 - Enable profiling for measurement. `get_profile_stats()` returns seven values in milliseconds: grid, separation/pursuit, movement/animation, RenderingServer submission, shadow, total Rust and peak Rust. Averages and peak update every 30 physics ticks; these are CPU timings, not GPU timings.
-- The crowd shadow is a density texture; a compatible floor shader is needed to display it. See the included arena for integration.
+- The experimental crowd shadow is an optional density texture and is disabled by default. The demo scenes use standard Godot shadows. To experiment with the shared shadow texture, enable **Enable Crowd Shadow**, assign `get_crowd_shadow_texture()` to the `crowd_shadow_tex` parameter of a compatible floor ShaderMaterial when the texture becomes available, and configure its shadow area parameters. The included shader is `res://addons/aleksandrovskoye_crowd/demo/shared/models/shaders/crowd_floor_shadow.gdshader`.
 - Rendering performance depends on mesh complexity, resolution, materials and project settings. Depth Prepass may be worth benchmarking in your own project; the extension does not change global rendering settings.
 
 ## 12. Troubleshooting
 
 | Problem | Check |
 |---|---|
-| RustCrowdManager is missing | Native library exists, descriptor paths match, platform/architecture is supported, project reloaded. Inspect Godot Output for loading errors. |
+| RustCrowdManager is missing | Native library exists, descriptor paths match, platform/architecture is supported, project reloaded. Inspect Godot Output for loading errors. Use a matching release build with Godot 4.4 or newer. |
 | No agents appear | Count or runtime spawn results, Max Agents, camera, mesh and visible instance count. |
 | Colors do not appear | Enable Agent Colors before initialization and enable vertex color albedo in the material. |
 | Agents ignore a target | Individual target overrides, assigned Target Node, paused state and speed. |

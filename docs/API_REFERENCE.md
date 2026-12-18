@@ -1,6 +1,8 @@
 # Rust Crowd Manager — API Reference
-Version: **0.2.0 — Gameplay API**
+Version: **0.2.1 — Compatibility and Documentation Update**
 `RustCrowdManager` extends `MultiMeshInstance3D`. This reference covers 120 extension methods, 8 signals and 17 exported properties; inherited Godot members are not enumerated.
+
+The minimum supported Godot version is **4.4**. Integrated class documentation is available directly in the Godot editor: press **F1** and search for `RustCrowdManager` to view its properties, methods and signals. This reference provides additional usage conventions and integration details.
 ## Usage conventions
 - Add the manager to the scene tree and call the API after `_ready`. Keep the manager at the world origin with identity transform: simulation coordinates are used directly as instance-local XZ coordinates, while scene targets and obstacles use global coordinates.
 - GDScript `int` represents IDs and integer arguments; Rust count arguments are i32 and float arguments are f32.
@@ -11,18 +13,18 @@ Version: **0.2.0 — Gameplay API**
 ## Inspector properties
 | Property | Type | Default | Description |
 |---|---|---|---|
-| `count` | `int` | `5000` | Population requested by spawn_crowd, not live count. |
+| `count` | `int` | `500` | Population requested by spawn_crowd, not live count. |
 | `initial_capacity` | `int` | `0` | Minimum initial allocation; 0 uses active population. Existing larger capacity is retained. |
 | `max_agents` | `int` | `0` | Logical population limit; 0 means no user-defined limit (internal i32 maximum still applies). Use set_agent_limit at runtime for validation. |
 | `spawn_radius` | `float` | `40.0` | Random spawn disk radius. |
 | `move_speed` | `float` | `6.0` | Shared movement speed. |
-| `separation_radius` | `float` | `1.1` | Neighbor separation distance. |
-| `separation_force` | `float` | `12.0` | Separation strength. |
+| `separation_radius` | `float` | `2.5` | Neighbor separation distance. |
+| `separation_force` | `float` | `80.0` | Separation strength. |
 | `target_position` | `Vector3` | `Vector3.ZERO` | Shared target, overwritten by a valid target_node each physics tick. |
 | `target_node` | `Node3D` | `null` | Optional shared target node. |
-| `target_radius` | `float` | `0.8` | Shared target-node collision clearance radius; not used for individual target overrides. |
+| `target_radius` | `float` | `3.0` | Shared target-node collision clearance radius; not used for individual target overrides. |
 | `dynamic_obstacles` | `bool` | `false` | Rescan scene obstacles every physics tick; unmanaged manual additions are replaced. |
-| `enable_crowd_shadow` | `bool` | `true` | Update crowd density shadow texture during simulation. |
+| `enable_crowd_shadow` | `bool` | `false` | Opt into updating the experimental crowd density shadow texture during simulation. Standard Godot shadows are independent of this setting. |
 | `shadow_area_size` | `float` | `160.0` | Width of square shadow region centered at origin; effective minimum 10. |
 | `enable_profiling` | `bool` | `false` | Collect CPU profiler statistics. |
 | `enable_agent_colors` | `bool` | `false` | Enable MultiMesh colors during spawn_crowd. |
@@ -811,7 +813,7 @@ Return Vector3.ZERO, the fixed center of the shadow map.
 ```gdscript
 get_crowd_shadow_texture() -> ImageTexture
 ```
-Return the generated 128 x 128 L8 ImageTexture, or null if unavailable.
+Return the generated 128 x 128 L8 ImageTexture, or null if unavailable. The experimental feature is disabled by default; enable `enable_crowd_shadow` to generate the density texture. A compatible floor shader is needed to display it.
 
 ## Quick example
 ```gdscript

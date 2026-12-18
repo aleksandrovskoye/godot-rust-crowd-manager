@@ -1,10 +1,15 @@
 # Rust Crowd Manager — Gameplay Examples
 
-Version: **0.2.0 — Gameplay API**
-
 These recipes demonstrate how to build gameplay systems on top of the free crowd simulation core. They are independent examples, not a complete game.
 
-See [Getting Started](GETTING_STARTED.md) for installation and [API Reference](API_REFERENCE.md) for signatures and return values.
+See [Getting Started](GETTING_STARTED.md) for installation and [API Reference](API_REFERENCE.md) for signatures and return values. You can also press **F1** in the Godot editor and search for `RustCrowdManager` to view the built-in class documentation.
+
+For interactive examples, open one of the included demo scenes and press **F6**:
+
+- **Playground:** `res://addons/aleksandrovskoye_crowd/demo/playground/playground.tscn` — crowd movement, obstacles and combat.
+- **Unit Management:** `res://addons/aleksandrovskoye_crowd/demo/unit_management/unit_management.tscn` — runtime spawning, different group speeds, individual targets and lifecycle events.
+
+Press **F2** in either demo to toggle its HUD.
 
 ## Setup and conventions
 
@@ -14,7 +19,7 @@ Unless otherwise stated, attach the snippets to a Node3D with a child named `Rus
 @onready var crowd = $RustCrowdManager
 ```
 
-Call the functions after `_ready()`. Keep the manager at the world origin with identity transform. Positions and spatial queries use the XZ plane. IDs are manager-local, not MultiMesh indices. Enable Agent Colors and Agent Custom Data in the Inspector before initialization if the example uses those features. For visible colors, use a material that reads vertex colors as albedo.
+Call the functions after `_ready()`. Keep the manager at the world origin with identity transform. Positions and spatial queries use the XZ plane. IDs are manager-local, not MultiMesh indices. Enable Agent Colors and Agent Custom Data in the Inspector before initialization if the example uses those features. For visible colors, use a material that reads vertex colors as albedo. If an example should start with an empty population, set Count to 0; otherwise, the default configuration spawns 500 agents.
 
 ## 1. Wave spawner
 
@@ -358,4 +363,4 @@ Add a Label named PopulationLabel. Counters track notifications received since c
 - [Performance](PERFORMANCE.md)
 - [Limitations](LIMITATIONS.md)
 
-The examples are illustrative integration recipes. Their API names and argument counts were checked against the v0.2.0 Rust source; the snippets have not been independently executed in Godot.
+The examples are illustrative integration recipes for the Gameplay API introduced in v0.2.0 and retained in v0.2.1. Their API names and argument counts were checked against the v0.2.0 Rust source; the snippets have not been independently executed in Godot.

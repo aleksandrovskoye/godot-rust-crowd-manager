@@ -1,14 +1,16 @@
 # Performance Guide
 
-Rust Crowd Manager v0.2.0 — Gameplay API Update
-
 [Getting started](GETTING_STARTED.md) · [API reference](API_REFERENCE.md) · [Examples](EXAMPLES.md)
+
+## About these measurements
+
+The numerical benchmarks in this guide are historical measurements from v0.2.0, v0.1.5 and earlier development stages. They are retained for reference and do not represent newly measured v0.2.1 results. In v0.2.1, the minimum Godot version is 4.4, the default Inspector values have been adjusted, and the experimental crowd shadow is disabled by default. For direct comparisons, keep the engine version, simulation settings, shadow configuration, scene and hardware consistent.
 
 ## Benchmark environment
 
-The final development benchmarks were run on a Windows desktop with an AMD Ryzen 5 5600 (6 cores, 12 logical threads), NVIDIA RTX 4070 Ti 12 GB and 16 GB RAM. Automatic threading selected 10 Rust workers. Physics ran at 60 Hz. Results are measurements from this machine, not guaranteed performance on other hardware.
+The final v0.2.0 development benchmarks were run on a Windows desktop with an AMD Ryzen 5 5600 (6 cores, 12 logical threads), NVIDIA RTX 4070 Ti 12 GB and 16 GB RAM. Automatic threading selected 10 Rust workers. Physics ran at 60 Hz. Results are measurements from this machine, not guaranteed performance on other hardware.
 
-## Final simulation benchmark
+## Final v0.2.0 simulation benchmark
 
 35,000 agents, seed 12345, initial positions distributed over a disk of radius 100, movement speed 6, common target at the origin, deterministic initial animation phases. Each scenario used a 3-second warmup and 20 profiler samples at 0.6-second intervals. Shadows and profiling were enabled. The test scene had no camera; its FPS is not representative of a rendered game.
 
@@ -28,7 +30,7 @@ Visual API enables colors, custom data, varied scales, facing and animation spee
 
 The visual scenario adds 2.88% to average Rust time. Updating 100 moving obstacles costs another 0.0644 ms on average (maximum 0.221 ms), measured separately through GDScript. All 72,000 measured obstacle updates succeeded. Combined average time is 6.8426 ms, or 41.06% of a 16.67 ms physics tick budget. Other engine and game costs are not included.
 
-## Rendered demo
+## Rendered demo (historical benchmarks)
 
 35,000 zombie models, 2560×1440, Forward+, VSync and Depth Prepass disabled in the benchmark project. Each model has 703 base mesh triangles (24.605 million across 35,000 instances, not a measured GPU triangle count).
 
@@ -135,7 +137,7 @@ Historical Stage 15 benchmark, 35,000 agents, colors and custom data disabled. S
 
 Runtime obstacle updates are inexpensive, but collision checks scale with both agent and obstacle counts. Prefer stable runtime obstacle IDs for moving geometry. Disable automatic scene scanning when it is unnecessary. The moving-runtime and stationary-scene cases are not a controlled comparison of scanning overhead.
 
-## Final combined stress test
+## Final v0.2.0 combined stress test
 
 35,000 simultaneous agents, 100 cycles replacing 5,000 agents per cycle, 100 runtime obstacles, colors and custom data enabled, 10 workers. One quarter of agents paused; the others participated in simulation. The test configured individual movement, visual properties, metadata, arrival radii and pause state, and applied impulses to subsets of new agents.
 
@@ -164,11 +166,12 @@ Final regression, stress and benchmark checks passed 55/55, 23/23 and 6/6 respec
 - Use filtered nearest/count queries when full result arrays are unnecessary. Spread expensive searches over multiple ticks.
 - Keep obstacle counts reasonable and avoid unnecessary automatic scene scans.
 - Disable profiling when not collecting measurements. Use the profiler to identify the actual bottleneck rather than relying on FPS alone.
+- Use standard Godot shadows as needed. The experimental shared crowd shadow texture is opt-in (`enable_crowd_shadow = false` by default); enable it only if your project uses a compatible floor shader. Benchmark this separately from standard shadow casting.
 - Reduce mesh complexity, material cost and shadow load if GPU-bound. Consider Depth Prepass only after testing your own project: disabling it improved the development demo, but may hurt other scenes. The addon should not change global rendering settings automatically.
 - Benchmark on target hardware with representative crowd density, camera, resolution and gameplay logic. The manager is a planar XZ simulation, not a full navigation or per-agent physics-body system.
 
 ## Reading the profiler
 
-`get_profile_stats()` returns seven values in milliseconds: spatial grid, separation/pursuit velocity, movement/obstacle correction/animation, RenderingServer CPU submission, crowd shadow, total Rust physics time, and peak Rust physics time. Statistics update every 30 physics ticks while profiling is active. The peak is a window statistic, not necessarily the worst tick across the entire benchmark. Total includes additional work not attributed to the individual categories. RenderingServer time is CPU-side submission, not GPU rendering time. Empty crowds and disabled profiling reset the statistics in v0.2.0.
+`get_profile_stats()` returns seven values in milliseconds: spatial grid, separation/pursuit velocity, movement/obstacle correction/animation, RenderingServer CPU submission, crowd shadow, total Rust physics time, and peak Rust physics time. Statistics update every 30 physics ticks while profiling is active. The peak is a window statistic, not necessarily the worst tick across the entire benchmark. Total includes additional work not attributed to the individual categories. RenderingServer time is CPU-side submission, not GPU rendering time. Empty crowds and disabled profiling reset the statistics. The crowd shadow profiler category measures the experimental density texture work, not the GPU cost of standard Godot shadow rendering.
 
 See [API reference](API_REFERENCE.md) for method contracts and [limitations](LIMITATIONS.md) for architectural constraints.
