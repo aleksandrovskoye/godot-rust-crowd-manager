@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src=".github/assets/0.2/infoblock.jpg" width="55%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
+  <img src=".github/assets/0.2/infoblock.jpg" width="40%" alt="Godot 4.4+ · 120 API Methods · 8 Signals · MIT Open Source">
 </p>
 
 ## See it in action
@@ -92,14 +92,14 @@ Open a demo scene in Godot and press **F6** to run it directly, or set it as the
 
 Press **F2** to toggle the HUD.
 
-| Demo | Explore |
+| Scene | Explore |
 | --- | --- |
 | [Playground](addons/aleksandrovskoye_crowd/demo/playground/playground.tscn) | Crowd movement, separation, obstacles and combat |
 | [Unit Management](addons/aleksandrovskoye_crowd/demo/unit_management/unit_management.tscn) | Runtime spawning, group speeds, custom targets and signals |
 
 ## Performance
 
-**35,000 simultaneous 3D agents** tested on Ryzen 5 5600 and RTX 4070 Ti (v0.2.0).
+<p align="center"><strong>35,000 simultaneous 3D agents tested on Ryzen 5 5600 and RTX 4070 Ti (v0.2.0).</strong></p>
 
 <div align="center">
 
