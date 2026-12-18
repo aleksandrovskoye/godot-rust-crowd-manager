@@ -49,7 +49,7 @@ No Rust programming is required.
 2. Copy `addons/aleksandrovskoye_crowd` into your Godot project's `addons/` folder.
 3. Reload the project.
 
-### 2. First scene
+### 2. First Scene
 
 1. Create a 3D scene with a floor, camera and light.
 2. Add a `RustCrowdManager` node.
@@ -77,7 +77,7 @@ func _ready() -> void:
 
 **Learn more:** [Gameplay Examples](docs/EXAMPLES.md) · [API Reference](docs/API_REFERENCE.md)
 
-### Editor integration
+### Editor Integration
 
 Configure simulation settings directly in the Inspector. Press **F1** and search for `RustCrowdManager` to access the built-in API documentation.
 
